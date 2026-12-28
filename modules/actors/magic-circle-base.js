@@ -2,8 +2,7 @@ import * as THREE from "three";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
-import { Candle } from "./candle.js";
-import { FireEffect } from "../effects/fire-effect.js";
+import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
 
 const RUNES = [
   "ᚠ",
@@ -25,31 +24,26 @@ const RUNES = [
 ];
 
 const COLORS = {
-  circle: 0xff2200,
-  star: 0xff0000,
-  ring: 0xff2200,
-  glyph: 0xfff200,
+  circle: 0xff914a,
+  star: 0xff6a26,
+  ring: 0xf5551f,
+  glyph: 0x57ffa2,
 };
 
-const COLORS2 = {
-  circle: 0x6a0dad, // Rebecca Purple
-  star: 0x00ffcc, // Purple (web)
-  ring: 0x00ffcc, // Classic Purple
-  glyph: 0xff2200, // Thistle (light lavender)
-};
+const SCORCH_SIZE = 10;
 
 export class MagicCircleBase {
   constructor(controller) {
     this.controller = controller;
     this.group = new THREE.Group();
-    this.fadeables = []; // materials to fade
-    this.glyphItems = []; // for updating glyph textures
+    this.glyphItems = [];
+    this.clock = new THREE.Clock();
 
     // fade state
     this.fade = 0;
     this.targetFade = 0;
 
-    this.baseYPosition = 2.75; // base Y position for the circle
+    this.baseYPosition = ALTAR_SURFACE_Y + 0.05;
 
     // add our group
     controller.scene.add(this.group);
@@ -57,103 +51,113 @@ export class MagicCircleBase {
     // build everything
     this.init();
 
-    // collect fadeable materials
-    this._collectFadeables();
-
-    // register update loop (dt in seconds)
     controller.registerRenderAction("MagicCircleFade", /*order=*/ 1, () =>
       this.update()
     );
   }
 
   init() {
+    this.createScorchMark();
     this.makeLineMats();
     this.addPentagramWithCircles(this.group, 4, 0.5, 512);
     this.buildVFX(this.group, 4, 3);
-    this._createFireEffect();
-    this.fire.show = false; 
+    this.scorchMaterial.map.needsUpdate = true;
   }
 
   // fade controls
   show() {
-    this.fire.show = true
+    this.impactAt = this.clock.getElapsedTime();
     this.targetFade = 1;
   }
   hide() {
-    this.fire.show = false
     this.targetFade = 0;
   }
 
-  update(dt) {
-    this.fade += (this.targetFade - this.fade) * 0.1;
-
-    // apply to every fadeable material
-    this.fadeables.forEach((mat) => {
-      // LineMaterial (has uniforms.opacity)
-      if (mat.isLineMaterial) {
-        mat.uniforms.opacity.value = this.fade;
-      } else {
-        mat.opacity = this.fade;
-      }
-      mat.needsUpdate = true;
-      mat.opacity = this.fade;
-    });
-
-    this.fire.update();
-  }
-  _collectFadeables() {
-    // traverse group for any transparent materials
-    this.group.traverse((o) => {
-      if (o.material && o.material.transparent) {
-        this.fadeables.push(o.material);
-      }
-    });
-    // also glyph meshes (materials are MeshBasicMaterial)
-    this.glyphItems.forEach(({ mesh }) => {
-      if (mesh.material && mesh.material.transparent) {
-        this.fadeables.push(mesh.material);
-      }
-    });
+  update() {
+    this.fade += (this.targetFade - this.fade) * 0.17;
+    this.scorchMaterial.opacity = this.fade;
+    const age = this.clock.getElapsedTime() - (this.impactAt ?? 0);
+    const heat = 1 - THREE.MathUtils.smoothstep(age, 0.4, 1.8);
+    for (const mat of [this.circleMat, this.starMat, this.ringMat]) {
+      mat.opacity = this.fade * (0.008 + 0.992 * heat);
+    }
+    for (const { mesh } of this.glyphItems) {
+      mesh.material.opacity = this.fade;
+    }
   }
 
-  // create and register two LineMaterials (real + bloom) 
-  _makeLineMats(colorHex, linewidth, transparent = true) {
+  createScorchMark() {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext("2d");
+    const center = canvas.width / 2;
+    const impact = ctx.createRadialGradient(center, center, 0, center, center, 52);
+    impact.addColorStop(0, "#100a08");
+    impact.addColorStop(0.35, "#24140ed9");
+    impact.addColorStop(1, "#28140d00");
+    ctx.fillStyle = impact;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    this.scorchMaterial = new THREE.MeshBasicMaterial({
+      map,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(SCORCH_SIZE, SCORCH_SIZE), this.scorchMaterial);
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.y = this.baseYPosition;
+    mark.renderOrder = -1;
+    mark.userData.excludeFromBloom = true;
+    this.group.add(mark);
+  }
+
+  makeLineMaterial(color, linewidth) {
     const mat = new LineMaterial({
-      color: colorHex,
-      linewidth: linewidth,
-      transparent: transparent,
+      color: new THREE.Color(color).multiplyScalar(4),
+      linewidth,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0,
       blending: THREE.AdditiveBlending,
     });
     mat.resolution.set(window.innerWidth, window.innerHeight);
-    this.fadeables.push(mat);
-
-    // feed bloom
-    const bloom = mat.clone();
-    bloom.color = new THREE.Color(colorHex).multiplyScalar(10);
-    bloom.resolution.set(window.innerWidth, window.innerHeight);
-    this.fadeables.push(bloom);
-
-    return [mat, bloom];
+    return mat;
   }
 
-  makeLine(points, mat) {
+  addScorchedLine(parent, points, mat) {
     const geo = new LineGeometry();
     geo.setPositions(points);
-    return new Line2(geo, mat);
+    parent.add(new Line2(geo, mat));
+
+    const canvas = this.scorchMaterial.map.image;
+    const ctx = canvas.getContext("2d");
+    const center = canvas.width / 2;
+    const scale = canvas.width / SCORCH_SIZE;
+    ctx.beginPath();
+    ctx.moveTo(center + points[0] * scale, center + points[2] * scale);
+    for (let i = 3; i < points.length; i += 3) {
+      ctx.lineTo(center + points[i] * scale, center + points[i + 2] * scale);
+    }
+    ctx.lineWidth = Math.min(26, mat.linewidth * 6.5);
+    ctx.strokeStyle = "#41271ca0";
+    ctx.shadowColor = "#25140de0";
+    ctx.shadowBlur = 12;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.lineWidth *= 0.6;
+    ctx.strokeStyle = "#170d09f5";
+    ctx.stroke();
   }
 
   makeLineMats() {
-    // outer circle
-    [this.circleMat, this.circleBloomMat] = this._makeLineMats(
-      COLORS.circle,
-      4
-    );
-
-    // pentagram
-    [this.starMat, this.starBloomMat] = this._makeLineMats(COLORS.star, 4);
-
-    // inner rings
-    [this.ringMat, this.ringBloomMat] = this._makeLineMats(COLORS.ring, 3);
+    this.circleMat = this.makeLineMaterial(COLORS.circle, 5);
+    this.starMat = this.makeLineMaterial(COLORS.star, 4);
+    this.ringMat = this.makeLineMaterial(COLORS.ring, 3);
   }
 
   addPentagramWithCircles(parent, R, rSmall, segs) {
@@ -163,10 +167,9 @@ export class MagicCircleBase {
     const outer = [];
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
-      outer.push(R * Math.cos(a), 3, R * Math.sin(a));
+      outer.push(R * Math.cos(a), this.baseYPosition, R * Math.sin(a));
     }
-    parent.add(this.makeLine(outer, this.circleBloomMat));
-    parent.add(this.makeLine(outer, this.circleMat));
+    this.addScorchedLine(parent, outer, this.circleMat);
 
     // 2) Pentagram
     const tips = [];
@@ -182,13 +185,11 @@ export class MagicCircleBase {
       const v = tips[i];
       star.push(v.x, this.baseYPosition, v.z);
     });
-    parent.add(this.makeLine(star, this.starBloomMat));
-    parent.add(this.makeLine(star, this.starMat));
+    this.addScorchedLine(parent, star, this.starMat);
 
-    // 3) Small rings + candles
+    // 3) Small rings
     const ringSegs = Math.floor(segs / 4);
     tips.forEach((v) => {
-      new Candle(this.controller, v.clone());
       const ring = [];
       for (let j = 0; j <= ringSegs; j++) {
         const t = (j / ringSegs) * Math.PI * 2;
@@ -198,8 +199,7 @@ export class MagicCircleBase {
           v.z + rSmall * Math.sin(t)
         );
       }
-      parent.add(this.makeLine(ring, this.ringBloomMat));
-      parent.add(this.makeLine(ring, this.ringMat));
+      this.addScorchedLine(parent, ring, this.ringMat);
     });
   }
 
@@ -218,8 +218,7 @@ export class MagicCircleBase {
         const a = (j / segs) * Math.PI * 2;
         pts.push(r * Math.cos(a), h, r * Math.sin(a));
       }
-      group.add(this.makeLine(pts, this.ringBloomMat));
-      group.add(this.makeLine(pts, this.ringMat));
+      this.addScorchedLine(group, pts, this.ringMat);
     }
 
     // glyph rings
@@ -233,20 +232,22 @@ export class MagicCircleBase {
         c.width = c.height = 128;
         const ctx = c.getContext("2d");
         const tex = new THREE.CanvasTexture(c);
+        tex.colorSpace = THREE.SRGBColorSpace;
 
         const mat = new THREE.MeshBasicMaterial({
           map: tex,
           transparent: true,
-          blending: THREE.AdditiveBlending,
           depthWrite: false,
           side: THREE.DoubleSide,
+          opacity: 0,
         });
-        this.fadeables.push(mat);
 
         const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), mat);
         m.rotation.x = -Math.PI / 2;
+        m.renderOrder = 1;
+        m.userData.excludeFromBloom = true;
         const a = (idx / RUNES.length) * Math.PI * 2;
-        m.position.set(Math.cos(a) * r, this.baseYPosition, Math.sin(a) * r);
+        m.position.set(Math.cos(a) * r, h + 0.02, Math.sin(a) * r);
         group.add(m);
         this.glyphItems.push({ mesh: m, ctx, tex, char: ch });
       });
@@ -260,25 +261,15 @@ export class MagicCircleBase {
       const s = ctx.canvas.width;
       ctx.clearRect(0, 0, s, s);
       ctx.fillStyle = css;
-      ctx.shadowColor = css;
-      ctx.shadowBlur = 12;
+      ctx.strokeStyle = "#07351f";
+      ctx.lineWidth = 10;
+      ctx.lineJoin = "round";
       ctx.font = "bold 80px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.strokeText(char, s / 2, s / 2);
       ctx.fillText(char, s / 2, s / 2);
       tex.needsUpdate = true;
     });
-  }
-
-  _createFireEffect() {
-    this.fire = new FireEffect(
-      this.controller,
-      new THREE.Vector3(0, 4, 0),
-      1,
-      10,
-      400,
-      0.5,
-      0.0125
-    );
   }
 }

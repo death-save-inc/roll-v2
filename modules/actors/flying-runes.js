@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
 
 export class FlyingRunes {
   constructor(controller) {
@@ -9,8 +10,6 @@ export class FlyingRunes {
     // Fade
     this.fade = 0;
     this.targetFade = 0;
-
-    this.basePositionY = 3; // base Y position
 
     // Hold refs for updates
     this.vfx = null;
@@ -26,7 +25,7 @@ export class FlyingRunes {
 
       accent: 0xff6b00, // lines / glyphs / accents
       light: 0xff0000, // point light color
-      glyph: 0xffaa22, // ember glyphs
+      glyph: 0x57ffa2,
     };
 
     this._buildVFX();
@@ -46,6 +45,7 @@ export class FlyingRunes {
   // Build visuals
   _buildVFX() {
     this.vfx = new THREE.Group();
+    this.vfx.position.y = ALTAR_SURFACE_Y;
     this.scene.add(this.vfx);
 
     // GLYPHS
@@ -69,31 +69,33 @@ export class FlyingRunes {
     ];
 
     const glyphGroup = new THREE.Group();
+    glyphGroup.userData.excludeFromBloom = true;
 
     glyphs.forEach((ch, i) => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 128;
       const ctx = canvas.getContext("2d");
       const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
 
       const sprite = new THREE.Sprite(
         new THREE.SpriteMaterial({
           map: tex,
           transparent: true,
-          blending: THREE.AdditiveBlending,
           depthWrite: false,
-          opacity: 1,
+          opacity: 0,
         })
       );
 
       const ang = (i / glyphs.length) * Math.PI * 2;
-      const rad = 5;
+      const rad = 6.25;
       sprite.position.set(
         Math.cos(ang) * rad,
-        this.basePositionY,
+        1.15,
         Math.sin(ang) * rad
       );
       sprite.scale.set(0.9, 0.9, 1);
+      sprite.renderOrder = 2;
       glyphGroup.add(sprite);
 
       this.glyphSprites.push({ sprite, canvas, ctx, tex, char: ch });
@@ -103,10 +105,10 @@ export class FlyingRunes {
     // Draw glyph textures with fixed color
     this._updateGlyphTextures();
 
-    this.light = new THREE.PointLight(this.COLORS.light, 120, 0);
+    this.light = new THREE.PointLight(this.COLORS.light, 0);
     this.light.position.set(0, 2, 0);
     this.light.castShadow = true;
-    this.scene.add(this.light);
+    this.vfx.add(this.light);
   }
 
   _updateGlyphTextures() {
@@ -114,11 +116,13 @@ export class FlyingRunes {
     this.glyphSprites.forEach(({ ctx, canvas, tex, char }) => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.fillStyle = css;
-      ctx.shadowColor = css;
-      ctx.shadowBlur = 12;
-      ctx.font = "bold 140px serif";
+      ctx.strokeStyle = "#07351f";
+      ctx.lineWidth = 12;
+      ctx.lineJoin = "round";
+      ctx.font = "bold 124px serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
+      ctx.strokeText(char, 64, 64);
       ctx.fillText(char, 64, 64);
       tex.needsUpdate = true;
     });

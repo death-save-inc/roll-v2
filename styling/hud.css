@@ -16,6 +16,18 @@
   gap: 12px;
 }
 
+.hud::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(ellipse closest-side at center,
+    transparent 70%,
+    rgb(0 0 0 / 22%) 82%,
+    rgb(0 0 0 / 62%) 100%,
+    rgb(0 0 0 / 85%) 142%);
+}
+
 .hud button { pointer-events: auto; }
 
 /* Named slots */

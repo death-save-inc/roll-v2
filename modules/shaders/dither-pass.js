@@ -1,71 +1,65 @@
-import { DitherShader } from './dither-shader.js'
+import * as THREE from "three";
+import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { ditherFragmentShader, screenVertexShader } from "./dither-shader.js";
 
-export function DitherPassGen({ THREE, Pass, FullScreenQuad }) {
-  return class DitherPass extends Pass {
-    constructor({
-      resolution = new THREE.Vector2(0, 0),
-      bias = 0,
-      excludedColor = new THREE.Vector3(1, 1, 0),
-      tolerance = 0.05,
-      pixelSize = 2.5,
-      scanlineStrength = 2.25,
-      scanlineDensity = 10.0
-    } = {}) {
-      super();
-
-      this.time = 0;
-
-      this._fsQuad = new FullScreenQuad(new THREE.ShaderMaterial({
-        uniforms: THREE.UniformsUtils.clone(DitherShader.uniforms),
-        vertexShader: DitherShader.vertexShader,
-        fragmentShader: DitherShader.fragmentShader,
-      }));
-
-      this._fsQuad.material.uniforms.resolution.value = resolution;
-      this._fsQuad.material.uniforms.bias.value = bias;
-      this._fsQuad.material.uniforms.excludedColor.value = excludedColor;
-      this._fsQuad.material.uniforms.tolerance.value = tolerance;
-      this._fsQuad.material.uniforms.pixelSize.value = pixelSize;
-      this._fsQuad.material.uniforms.scanlineStrength.value = scanlineStrength;
-      this._fsQuad.material.uniforms.scanlineDensity.value = scanlineDensity;
-
-      this._uniforms = this._fsQuad.material.uniforms;
-    }
-
-    render(renderer, writeBuffer, readBuffer, deltaTime /*, maskActive */) {
-      this._uniforms.textureSampler.value = readBuffer.texture;
-
-      this.time += deltaTime || 0;
-      this._uniforms.uTime.value = this.time;
-
-      if (this.renderToScreen) {
-        renderer.setRenderTarget(null);
-      } else {
-        renderer.setRenderTarget(writeBuffer);
-        if (this.clear) renderer.clear();
-      }
-
-      this._fsQuad.render(renderer);
+export class DitherPass extends Pass {
+    constructor(scenePass, bloomPass) {
+        super();
+        this.needsSwap = false;
+        this.scenePass = scenePass;
+        this.bloomPass = bloomPass;
+        this.uniforms = {
+            sceneColor: { value: null },
+            coverage: { value: scenePass.capture.textures[2] },
+            bloomColor: { value: bloomPass.texture },
+            resolution: { value: new THREE.Vector2() },
+            pixelSize: { value: 1 },
+            colorSteps: { value: 0 },
+            ditherAmount: { value: 0 },
+            bloomStrength: { value: 0 },
+            toneMappingExposure: { value: 1 },
+            outlineWidth: { value: 1 },
+            protectObjects: { value: false },
+            hasSelection: { value: false },
+            protectOutlines: { value: true },
+        };
+        this.quad = new FullScreenQuad(new THREE.ShaderMaterial({
+            uniforms: this.uniforms,
+            vertexShader: screenVertexShader,
+            fragmentShader: ditherFragmentShader,
+            toneMapped: false,
+            depthTest: false,
+            depthWrite: false,
+            blending: THREE.NoBlending,
+        }));
     }
 
     setSize(width, height) {
-      this._uniforms.resolution.value.set(width, height);
+        this.uniforms.resolution.value.set(Math.floor(width), Math.floor(height));
     }
 
-    get bias() { return this._uniforms.bias.value; }
-    set bias(value) { this._uniforms.bias.value = value; }
+    configure(preferences, pixelRatio, hasSelection, protectObjects) {
+        this.uniforms.pixelSize.value = preferences.pixelSize > 1
+            ? Math.max(1, preferences.pixelSize * pixelRatio)
+            : 1;
+        this.uniforms.colorSteps.value = preferences.colorSteps;
+        this.uniforms.ditherAmount.value = preferences.ditherAmount / 100;
+        this.uniforms.bloomStrength.value = this.bloomPass.enabled ? preferences.bloomStrength : 0;
+        this.uniforms.toneMappingExposure.value = preferences.exposure;
+        this.uniforms.outlineWidth.value = Math.max(1, Math.round(2 * pixelRatio));
+        this.uniforms.protectObjects.value = protectObjects;
+        this.uniforms.hasSelection.value = hasSelection;
+        this.uniforms.protectOutlines.value = preferences.protectOutlines;
+    }
 
-    get tolerance() { return this._uniforms.tolerance.value; }
-    set tolerance(value) { this._uniforms.tolerance.value = value; }
+    render(renderer, writeBuffer, readBuffer) {
+        this.uniforms.sceneColor.value = this.scenePass.useCapture ? this.scenePass.capture.texture : readBuffer.texture;
+        renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+        this.quad.render(renderer);
+    }
 
-    get pixelSize() { return this._uniforms.pixelSize.value; }
-    set pixelSize(value) { this._uniforms.pixelSize.value = value; }
-
-    get scanlineStrength() { return this._uniforms.scanlineStrength.value; }
-    set scanlineStrength(value) { this._uniforms.scanlineStrength.value = value; }
-
-    get scanlineDensity() { return this._uniforms.scanlineDensity.value; }
-    set scanlineDensity(value) { this._uniforms.scanlineDensity.value = value; }
-
-  };
+    dispose() {
+        this.quad.material.dispose();
+        this.quad.dispose();
+    }
 }

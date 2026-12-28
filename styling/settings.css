@@ -72,13 +72,8 @@
     padding-bottom: 8px;
 }
 
-.lighting-controls {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-.postprocessing-controls {
+.lighting-controls,
+.rendering-controls {
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -109,7 +104,6 @@
     height: 8px;
     border-radius: 4px;
     background: #333;
-    outline: none;
     cursor: pointer;
     border: 1px solid #555;
 }
@@ -145,18 +139,37 @@
     text-shadow: 0 0 5px #ffff00;
 }
 
-.settings-separator {
-    margin: 20px 0 10px 0;
-    padding-top: 15px;
-    border-top: 1px solid #444;
+.rendering-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 24px;
 }
 
-.settings-separator h4 {
-    margin: 0 0 15px 0;
+.rendering-presets button {
+    background: #222;
+    border: 1px solid #ffff00;
+    border-radius: 4px;
     color: #ffff00;
-    font-family: jacquard12, monospace;
-    font-size: 18px;
-    text-shadow: 0 0 5px #ffff00;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+.rendering-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #ffff00;
+    cursor: pointer;
+}
+
+.rendering-toggle input {
+    accent-color: #ffff00;
+}
+
+.settings-panel :focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 4px;
 }
 
 /* Responsive design */

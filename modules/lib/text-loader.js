@@ -50,6 +50,7 @@ export class TextLoader {
           const style = SVGLoader.getStrokeStyle(4, color.getStyle());
 
           const strokeText = new THREE.Group();
+          strokeText.userData.renderRole = "label";
 
           for (let i = 0; i < shapes.length; i++) {
             const shape = shapes[i];

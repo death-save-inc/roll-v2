@@ -13,7 +13,8 @@ export class TextRenderer {
     scaleFactor = 1024,
     maxFontSize = null,
     font = "jacquard12",
-    backgroundColor = "#00000000"
+    backgroundColor = "#00000000",
+    strokeColor = null
   ) {
     const canvas = document.createElement("canvas");
     const ctx = canvas.getContext("2d");
@@ -55,6 +56,12 @@ export class TextRenderer {
     ctx.textBaseline = "middle";
 
     ctx.font = `${fontSize}px ${font}`;
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = fontSize * 0.10;
+      ctx.lineJoin = "round";
+      ctx.strokeText(text, canvas.width / 2, canvas.height / 2);
+    }
     ctx.fillText(text, canvas.width / 2, canvas.height / 2);
 
     // Create high-resolution texture

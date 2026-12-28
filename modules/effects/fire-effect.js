@@ -72,6 +72,7 @@ export class FireEffect {
     if (this.light.intensity < 0 || this.light.intensity > this.intensity + 2) {
       this.light.intensity = this.intensity;
     }
-    this.particleFireMesh.visible = this.show
+    this.particleFireMesh.visible = this.show;
+    this.light.visible = this.show;
   }
 }

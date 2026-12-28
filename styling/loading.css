@@ -1,0 +1,30 @@
+.loading-screen {
+    position: fixed;
+    z-index: 1100;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background:
+        repeating-conic-gradient(#b8b5ed16 0% 25%, transparent 0% 50%) 0 0 / 4px 4px,
+        radial-gradient(ellipse at center, #202031, #090910 75%);
+    color: #ffff00;
+    text-align: center;
+}
+
+.loading-screen__content {
+    display: grid;
+    justify-items: center;
+    gap: 0.75rem;
+}
+
+.loading-screen__title {
+    font-family: jacquard12, Georgia, serif;
+    font-size: clamp(2rem, 6vw, 3rem);
+    line-height: 1.1;
+}
+
+.loading-screen__message {
+    color: #c9c4d2;
+    font: 1rem/1.5 system-ui, sans-serif;
+}

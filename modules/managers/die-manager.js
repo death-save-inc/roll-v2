@@ -3,6 +3,7 @@ import { Die } from "../actors/die.js";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
 import { delayAndAWait } from "../utils/utils.js";
 
 export class DieManager {
@@ -37,20 +38,24 @@ export class DieManager {
     }
   }
 
-  generatePolygon(sides, radius, centerX, centerY) {
+  generatePolygon(sides, radiusX, radiusY, centerX, centerY) {
     const points = [];
     const rotation = sides % 2 === 1 ? -Math.PI / 2 : 0;
     for (let k = 0; k < sides; k++) {
       const angle = (2 * Math.PI * k) / sides + rotation;
-      const x = centerX + radius * Math.cos(-angle);
-      const y = centerY + radius * Math.sin(-angle);
+      const x = centerX + radiusX * Math.cos(-angle);
+      const y = centerY + radiusY * Math.sin(-angle);
       points.push({ x, y });
     }
     return points;
   }
 
   setPolygonShape() {
-    this.coordinates = this.generatePolygon(this.dice.length, 5, 0, 10);
+    const minY = ALTAR_SURFACE_Y + 3.4;
+    const maxY = 15;
+    const centerY = (minY + maxY) / 2;
+    const radiusY = (maxY - minY) / 2;
+    this.coordinates = this.generatePolygon(this.dice.length, 5, radiusY, 0, centerY);
     for (let i = 0; i < this.dice.length; i++) {
       this.dice[i].setPosition(
         new THREE.Vector3(this.coordinates[i].x, this.coordinates[i].y, 3)

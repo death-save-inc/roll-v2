@@ -17,9 +17,18 @@
     <link rel="stylesheet" href="styling/player-item.css">
     <link rel="stylesheet" href="styling/save-slots.css">
     <link rel="stylesheet" href="styling/settings.css">
+    <link rel="stylesheet" href="styling/loading.css">
 </head>
 
 <body>
+    <div class="loading-screen" id="loading-screen" role="status">
+        <div class="loading-screen__content">
+            <h1 class="loading-screen__title">Loading…</h1>
+            <p class="loading-screen__message" hidden>Reload the page to try again.</p>
+        </div>
+    </div>
+    <div class="hud" inert></div>
+
     <script type="importmap">
         {
           "imports": {
@@ -36,8 +45,20 @@
       
     <script src="modules/lib/particle-fire.js" type="module" ></script>
     <script src="install/module-loader.js" ></script>
-    <script src="app.js" type="module"></script>
-    <div class="hud"></div>
+    <script type="module">
+        const loadingScreen = document.querySelector("#loading-screen");
+
+        try {
+            const { app } = await import("./app.js");
+            await app();
+            document.querySelector(".hud").inert = false;
+            loadingScreen.remove();
+        } catch (error) {
+            console.error("Game startup failed", error);
+            loadingScreen.querySelector(".loading-screen__title").textContent = "Couldn’t load";
+            loadingScreen.querySelector(".loading-screen__message").hidden = false;
+        }
+    </script>
 </body>
 
 </html>

@@ -1,127 +1,96 @@
-import * as THREE from 'three';
-
-export const DitherShader = {
-  uniforms: {
-    textureSampler: { value: null },
-    resolution: new THREE.Uniform(
-      new THREE.Vector2(window.innerWidth, window.innerHeight)
-    ),
-
-    bias: { value: 0.02 },
-    excludedColor: { value: new THREE.Vector3(1, 1, 0) },
-    tolerance: { value: 0.05 },
-    uTime: { value: 0 },
-
-    // New controls
-    pixelSize: { value: 2.5 },       // Bigger = chunkier dither blocks
-    scanlineStrength: { value: 2.25 }, // 0.0 -> off, ~0.08-0.18 nice range
-    scanlineDensity: { value: 10.0 }    // 1.0 = one line per screen pixel row
-  },
-
-  vertexShader: /* glsl */ `
+export const screenVertexShader = /* glsl */ `
     varying vec2 vUv;
 
     void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
     }
-  `,
+`;
 
-  fragmentShader: /* glsl */ `
-    precision highp float;
+export const ditherFragmentShader = /* glsl */ `
+    #include <tonemapping_pars_fragment>
 
-    uniform float bias;
+    uniform sampler2D sceneColor;
+    uniform sampler2D coverage;
+    uniform sampler2D bloomColor;
     uniform vec2 resolution;
-    uniform sampler2D textureSampler;
-    uniform vec3 excludedColor;
-    uniform float tolerance;
-    uniform float uTime;
-
     uniform float pixelSize;
-    uniform float scanlineStrength;
-    uniform float scanlineDensity;
+    uniform float colorSteps;
+    uniform float ditherAmount;
+    uniform float bloomStrength;
+    uniform float outlineWidth;
+    uniform bool protectObjects;
+    uniform bool hasSelection;
+    uniform bool protectOutlines;
 
-    varying vec2 vUv;
-
-    float rand(vec2 co) {
-      return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5453);
-    }
-
-    const float bayerMatrix8x8[64] = float[64](
-      0.0/64.0, 48.0/64.0, 12.0/64.0, 60.0/64.0,  3.0/64.0, 51.0/64.0, 15.0/64.0, 63.0/64.0,
-      32.0/64.0, 16.0/64.0, 44.0/64.0, 28.0/64.0, 35.0/64.0, 19.0/64.0, 47.0/64.0, 31.0/64.0,
-      8.0/64.0, 56.0/64.0,  4.0/64.0, 52.0/64.0, 11.0/64.0, 59.0/64.0,  7.0/64.0, 55.0/64.0,
-      40.0/64.0, 24.0/64.0, 36.0/64.0, 20.0/64.0, 43.0/64.0, 27.0/64.0, 39.0/64.0, 23.0/64.0,
-      2.0/64.0, 50.0/64.0, 14.0/64.0, 62.0/64.0,  1.0/64.0, 49.0/64.0, 13.0/64.0, 61.0/64.0,
-      34.0/64.0, 18.0/64.0, 46.0/64.0, 30.0/64.0, 33.0/64.0, 17.0/64.0, 45.0/64.0, 29.0/64.0,
-      10.0/64.0, 58.0/64.0,  6.0/64.0, 54.0/64.0,  9.0/64.0, 57.0/64.0,  5.0/64.0, 53.0/64.0,
-      42.0/64.0, 26.0/64.0, 38.0/64.0, 22.0/64.0, 41.0/64.0, 25.0/64.0, 37.0/64.0, 21.0/64.0
+    const float bayer[16] = float[16](
+         0.0,  8.0,  2.0, 10.0,
+        12.0,  4.0, 14.0,  6.0,
+         3.0, 11.0,  1.0,  9.0,
+        15.0,  7.0, 13.0,  5.0
     );
 
-    float getBayerThreshold(vec2 fragCoord) {
-      // Quantize screen coords so Bayer cells become larger
-      vec2 blockCoord = floor(fragCoord / pixelSize);
-
-      // Small animated drift so pattern feels alive
-      vec2 drift = vec2(
-        sin(uTime * 0.9) * 1.5,
-        cos(uTime * 1.1) * 1.5
-      );
-
-      ivec2 coord = ivec2(mod(blockCoord + floor(drift), 8.0));
-      return bayerMatrix8x8[coord.y * 8 + coord.x];
+    float outlineAt(vec2 uv, float width) {
+        vec2 delta = width / resolution;
+        float center = texture2D(coverage, uv).g;
+        float edge = max(
+            max(texture2D(coverage, uv + vec2(delta.x, 0.0)).g,
+                texture2D(coverage, uv - vec2(delta.x, 0.0)).g),
+            max(texture2D(coverage, uv + vec2(0.0, delta.y)).g,
+                texture2D(coverage, uv - vec2(0.0, delta.y)).g)
+        );
+        return smoothstep(0.02, 0.75, max(edge - center, 0.0));
     }
 
-float getScanlineMask(vec2 fragCoord) {
-    // The default density (0.01) keeps the original three-pixel bands.
-    float lineHeight = 1.0 + 0.02 / scanlineDensity;
+    void main() {
+        vec2 pixel = floor(gl_FragCoord.xy);
+        vec2 fullUV = (pixel + 0.5) / resolution;
+        vec2 cell = floor((pixel + 0.5) / pixelSize);
+        vec2 first = cell * pixelSize;
+        vec2 last = min(first + pixelSize, resolution);
+        vec2 gridUV = (floor(0.5 * (first + last)) + 0.5) / resolution;
 
-    // Quantize rows into larger horizontal bands
-    float band = floor(fragCoord.y / lineHeight);
+        float protection = 0.0;
+        if (protectObjects || pixelSize > 1.0) {
+            vec3 fullCoverage = texture2D(coverage, fullUV).rgb;
+            vec3 gridCoverage = texture2D(coverage, gridUV).rgb;
+            // Keep the card silhouette and thin stock edges at their real width.
+            if (fullCoverage.b != gridCoverage.b) gridUV = fullUV;
+            if (protectObjects) {
+                protection = fullCoverage.r;
+                // Keep the original subpixel blend at transparent edges and
+                // avoid repeating protected texels outside their silhouette.
+                if (protection > 0.0 || gridCoverage.r > 0.0) gridUV = fullUV;
+            }
+        }
 
-    // Alternate bright/dark bands
-    float scan = mod(band, 2.0);
+        vec4 hdr = texture2D(sceneColor, gridUV);
+        if (bloomStrength > 0.0) {
+            hdr.rgb += texture2D(bloomColor, gridUV).rgb * bloomStrength * (1.0 - protection);
+        }
 
-    // Optional subtle animated shimmer
-    float shimmer = 0.97 + 0.03 * sin(uTime * 8.0 + band * 0.15);
+        float sharpOutline = 0.0;
+        if (hasSelection) {
+            if (protectOutlines) sharpOutline = outlineAt(fullUV, outlineWidth);
+            else hdr.rgb += vec3(1.0, 0.85, 0.02) * 2.0 * outlineAt(gridUV, max(pixelSize, outlineWidth));
+        }
 
-    // Darken every other band
-    return mix(1.0 - scanlineStrength, 1.0, scan) * shimmer;
-}
+        // All scene buffers are linear HDR. These are the only display transforms.
+        vec3 display = linearToOutputTexel(vec4(ACESFilmicToneMapping(max(hdr.rgb, 0.0)), 1.0)).rgb;
+        if (protection < 1.0 && (ditherAmount > 0.0 || colorSteps >= 2.0)) {
+            float levels = max(colorSteps - 1.0, 1.0);
+            float offset = 0.0;
+            if (ditherAmount > 0.0) {
+                ivec2 index = ivec2(mod(cell, 4.0));
+                offset = ((bayer[index.y * 4 + index.x] + 0.5) / 16.0 - 0.5) * ditherAmount;
+            }
+            vec3 reduced = colorSteps >= 2.0
+                ? floor(display * levels + 0.5 + offset) / levels
+                : display + offset / 32.0;
+            display = mix(clamp(reduced, 0.0, 1.0), display, protection);
+        }
 
-    vec3 orderedDither(vec2 fragCoord, vec3 color) {
-      float diff = distance(color, excludedColor);
-      if (diff < tolerance) {
-        return color;
-      }
-
-      float threshold = getBayerThreshold(fragCoord);
-
-      // Stable moving grain, bounded forever
-      vec2 grainCoord = floor(fragCoord / max(pixelSize, 1.0))
-                      + vec2(uTime * 24.0, uTime * 17.0);
-
-      float grain = rand(grainCoord) * 2.0 - 1.0;
-      float flicker = 0.5 + 0.5 * sin(uTime * 2.5);
-      float grainStrength = mix(0.008, 0.025, flicker);
-
-      vec3 noisyColor = color + vec3(grain) * grainStrength;
-      noisyColor = clamp(noisyColor, 0.0, 1.0);
-
-      vec3 dithered = step(vec3(threshold + bias), noisyColor) * noisyColor;
-      return dithered;
+        display = mix(display, vec3(1.0, 0.93, 0.24), sharpOutline);
+        gl_FragColor = vec4(display, hdr.a);
     }
-
-    void main(void) {
-      vec4 color = texture2D(textureSampler, vUv);
-
-      vec3 dithered = orderedDither(gl_FragCoord.xy, color.rgb);
-
-      // Apply CRT scanlines after dithering
-      float scanlineMask = getScanlineMask(gl_FragCoord.xy);
-      dithered *= scanlineMask;
-
-      gl_FragColor = vec4(dithered, color.a);
-    }
-  `
-};
+`;

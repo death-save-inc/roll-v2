@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { EventBus } from "../lib/eventbus.js";
 import { delayAndAWait } from "../utils/utils.js";
+import { CARD_STACK_BASE_Y, CARD_STACK_ROTATION } from "../actors/card.js";
 
 export class CardManager {
   constructor(controller) {
@@ -42,14 +43,11 @@ export class CardManager {
   }
 
   setStackShape() {
-    for (let i = 0; i < this.cards.length; i++) {
-      this.cards[i].desiredPosition = new THREE.Vector3(0, i * -0.2 + 4, 0);
-      // this.cards[i].desiredPosition = new THREE.Vector3(0, 3, 0);
-
-      this.cards[i].desiredRotation = new THREE.Quaternion().setFromEuler(
-        new THREE.Euler(-90 * (Math.PI / 180), 0, 0, "XYZ")
-      );
-    }
+    this.cards.forEach((card, index) => {
+      const height = CARD_STACK_BASE_Y + (this.cards.length - 1 - index) * 0.03;
+      card.desiredPosition = new THREE.Vector3(0, height, 0);
+      card.desiredRotation = CARD_STACK_ROTATION;
+    });
   }
 
   setFanShape(rankedCards) {

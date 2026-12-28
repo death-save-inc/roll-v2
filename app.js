@@ -8,5 +8,3 @@ export const app = async () => {
     controller.start();
     return controller;
 };
-
-await app();

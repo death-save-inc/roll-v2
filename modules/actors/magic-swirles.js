@@ -1,224 +1,118 @@
-// summoningCircle.js
 import * as THREE from "three";
 import { SimplexNoise } from "three/examples/jsm/math/SimplexNoise.js";
+import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
 
-// Easing
-function easeInOutQuad(t) {
-  return t < 0.5
-    ? 2 * t * t
-    : 1 - Math.pow(-2 * t + 2, 2) / 2;
-}
+const STRIKE_DURATION = 0.48;
+const FLASH_DURATION = 0.55;
+const BOLT_SEGMENTS = 96;
+const BOLT_SIDES = 8;
 
-//  Curve with horizontal jitter + procedural noise
-export class LeveledSpiralCurve extends THREE.Curve {
-  constructor(offsetAngle, parent) {
+class LightningCurve extends THREE.Curve {
+  constructor(height, angle, spread) {
     super();
-    this.offset    = offsetAngle;
-    this.parent    = parent;
-
-    // base random jitter
-    const a           = Math.random() * Math.PI ;
-    this.jitterDir    = new THREE.Vector3(Math.cos(a), 0,  Math.sin(a));
-    this.jitterAmp    = parent.RADIUS_BOTTOM * 0.9;
-
-    // procedural noise
-    this.noise        = new SimplexNoise();
+    this.height = height;
+    this.angle = angle;
+    this.spread = spread;
+    this.noise = new SimplexNoise();
   }
 
-  getPoint(t) {
-    // 1) vertical
-    const y = t * this.parent.TENTACLE_HEIGHT;
-
-    // 2) eased spiral radius & angle
-    const s     = easeInOutQuad(t);
-    const r     = THREE.MathUtils.lerp(
-      this.parent.RADIUS_BOTTOM,
-      this.parent.CENTER_RADIUS,
-      s
+  getPoint(progress, target = new THREE.Vector3()) {
+    const height = 1 - progress;
+    const radius = this.spread * height;
+    const jitter = Math.min(1, height * 8) * 0.58;
+    const x = Math.cos(this.angle) * radius;
+    const z = Math.sin(this.angle) * radius;
+    return target.set(
+      x + this.noise.noise3d(x, progress * 18, 0) * jitter,
+      this.height * height,
+      z + this.noise.noise3d(z, progress * 18, 17) * jitter
     );
-    const angle = this.offset + s * this.parent.TURN_COUNT * Math.PI * 2;
-
-    // 3) base position
-    const pos = new THREE.Vector3(
-      Math.cos(angle) * r,
-      y,
-      Math.sin(angle) * r
-    );
-
-    // 4) decaying jitter
-    const decay = s;
-    pos.addScaledVector(this.jitterDir, this.jitterAmp * decay);
-
-    // 5) add high‑frequency noise for chaotica
-    const freq     =  1;
-    const ampNoise = this.jitterAmp * decay * 0.2;
-    const nx       = this.noise.noise3d(pos.x * freq, pos.y * freq, t * 4);
-    const nz       = this.noise.noise3d(pos.z * freq, pos.y * freq, t * 4 + 37);
-    pos.x += nx * ampNoise;
-    pos.z += nz * ampNoise;
-
-    return pos;
   }
 }
 
-//  SummoningCircle class ─
 export class MagicSwirles {
   constructor(controller) {
-    this.controller    = controller;
-    this.scene         = controller.scene;
-    this.renderer      = controller.renderer;
+    this.vfx = new THREE.Group();
+    this.vfx.position.y = ALTAR_SURFACE_Y + 0.07;
+    this.vfx.visible = false;
+    controller.scene.add(this.vfx);
+    this.clock = new THREE.Clock();
 
-    // fade state
-    this.fade          = 0;
-    this.targetFade    = 0;
-    this.fadeables     = [];
+    this.pointlight = new THREE.PointLight(0xc3ffed, 0);
+    this.pointlight.position.set(0, 3.2, 0);
+    this.pointlight.castShadow = true;
+    this.vfx.add(this.pointlight);
 
-    this.tubes         = [];
-    this.caps          = [];
-    this.vfx           = new THREE.Group();
-    this.scene.add(this.vfx);
-    this.clock         = new THREE.Clock();
+    this.bolts = [
+      { height: 13, angle: 0, spread: 1.6, radius: 0.07, color: 0xc3ecff, brightness: 3 },
+      { height: 10, angle: 2.1, spread: 3.8, radius: 0.035, color: 0x78aaff, brightness: 2 },
+      { height: 9, angle: 4.2, spread: 3.4, radius: 0.035, color: 0x78aaff, brightness: 2 },
+    ].map(({ height, angle, spread, radius, color, brightness }) => {
+      const curve = new LightningCurve(height, angle, spread);
+      const geometry = new THREE.TubeGeometry(curve, BOLT_SEGMENTS, radius, BOLT_SIDES, false);
+      const material = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color).multiplyScalar(brightness),
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      this.vfx.add(mesh);
+      return mesh;
+    });
 
-    // config
-    this.ARM_COUNT        = 6;
-    this.TENTACLE_HEIGHT  = 15;
-    this.GROW_DURATION    = 1.0;
-    this.CENTER_RADIUS    = 10;
-    this.RADIUS_BOTTOM    = 1;
-    this.TURN_COUNT       = 0.1;
-    this.TUBULAR_SEGMENTS = 300;
-    this.RADIAL_SEGMENTS  = 100;
-    this.TUBE_RADIUS      = 0.025;
-
-    // color palettes
-    //lighitng style colors
-    this.COLORS = [
-      0x2D4586, // blue
-      0x4A6BBE, // light blue
-    ];
-
-    this._buildVFX();
-    this._collectFadeables();
-
-    controller.registerRenderAction(
-      "lightnigSwirles",
-      5,
-      () => this._update()
-    );
+    controller.registerRenderAction("spellLightning", 5, () => this.update());
   }
 
   show() {
-    this.targetFade = 0.1;
-    this._triggerGrow();
-  }
-  hide() {
-    this.targetFade = 0;
-  }
+    this.hide();
+    this.startedAt = this.clock.getElapsedTime();
+    this.impactAt = null;
+    this.vfx.rotation.y = Math.random() * Math.PI * 2;
+    this.vfx.visible = true;
 
-  _buildVFX() {
-    this.pointlight = new THREE.PointLight(
-      0xffffff, 0, 0, 0.5
-    );
-    this.pointlight.position.set(0, 2, 0);
-    this.pointlight.castShadow = true;
-    this.vfx.add(this.pointlight);
-    const matProps = {
-      transparent: true,
-      blending:    THREE.AdditiveBlending,
-      depthWrite:  true,
-      depthTest:   true,
-      side:        THREE.DoubleSide,
-      opacity:     0
-    };
-
-    for (let i = 0; i < this.ARM_COUNT; i++) {
-      const offset = (i / this.ARM_COUNT) * Math.PI * 2;
-      const curve  = new LeveledSpiralCurve(offset, this);
-
-      // tube
-      const geo = new THREE.TubeGeometry(
-        curve,
-        this.TUBULAR_SEGMENTS,
-        this.TUBE_RADIUS,
-        this.RADIAL_SEGMENTS,
-        false
-      );
-      const mat = new THREE.MeshBasicMaterial({
-        ...matProps,
-        color:     this.COLORS[i % this.COLORS.length],
-        emissive:  new THREE.Color(this.COLORS[i % this.COLORS.length]),
-      });
-
-      // hide by default
-      geo.setDrawRange(0, 0);
-      const tube = new THREE.Mesh(geo, mat);
-      this.vfx.add(tube);
-      this.tubes.push({ mesh: tube, maxIdx: geo.index.count });
-
-      // cap at tip
-      const tipPos = curve.getPoint(1);
-      const capGeo = new THREE.SphereGeometry(
-        this.TUBE_RADIUS,
-        this.RADIAL_SEGMENTS,
-        this.RADIAL_SEGMENTS
-      );
-      const capMat = mat.clone();
-      const cap    = new THREE.Mesh(capGeo, capMat);
-      cap.position.copy(tipPos);
-      cap.visible = false;
-      this.vfx.add(cap);
-      this.caps.push({ mesh: cap, threshold: 0.99 });
+    for (const bolt of this.bolts) {
+      bolt.geometry.setDrawRange(0, 0);
+      bolt.material.opacity = 1;
+      bolt.visible = true;
     }
-  }
 
-  _collectFadeables() {
-    this.vfx.traverse(o => {
-      if (o.material && o.material.transparent) {
-        this.fadeables.push(o.material);
-      }
+    return new Promise(resolve => {
+      this.resolveImpact = resolve;
     });
   }
 
-  _triggerGrow() {
-    this.isGrowing    = true;
-    this.hasCompleted = false;
-    this.growStart    = this.clock.getElapsedTime();
-    this.vfx.visible  = true;
-    this.pointlight.intensity = 2
+  hide() {
+    this.resolveImpact?.(false);
+    this.resolveImpact = null;
+    this.pointlight.intensity = 0;
+    this.vfx.visible = false;
   }
 
-  _update() {
-    const t  = this.clock.getElapsedTime();
-    const dt = this.clock.getDelta();
+  update() {
+    if (!this.vfx.visible) return;
+    const now = this.clock.getElapsedTime();
 
-    // simple fade toward target
-    this.fade += (this.targetFade - this.fade) * 0.1;
-    this.fadeables.forEach(m => m.opacity = this.fade);
-
-    // grow animation
-    if (this.isGrowing && !this.hasCompleted) {
-      this.fade = 1;
-      let p = (t - this.growStart) / this.GROW_DURATION;
-      p = THREE.MathUtils.clamp(p, 0, 1);
-      const eased = easeInOutQuad(p);
-
-      this.tubes.forEach(({ mesh, maxIdx }) => {
-        mesh.geometry.setDrawRange(0, Math.floor(maxIdx * eased));
-      });
-      this.caps.forEach(({ mesh, threshold }) => {
-        mesh.visible = p >= threshold;
-      });
-
-      if (p === 1) {
-        this.hasCompleted = true;
-        this.isGrowing    = false;
-        this.vfx.visible  = false;
+    if (this.impactAt === null) {
+      const progress = Math.min(1, (now - this.startedAt) / STRIKE_DURATION);
+      const segments = Math.floor(progress ** 1.5 * BOLT_SEGMENTS);
+      for (const bolt of this.bolts) {
+        bolt.geometry.setDrawRange(0, segments * BOLT_SIDES * 6);
       }
+      if (progress < 1) return;
+
+      this.impactAt = now;
+      this.resolveImpact(true);
+      this.resolveImpact = null;
     }
 
-    // rotate & pulse
-    this.vfx.rotation.y += dt * 0.08;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 0.6);
-    this.vfx.scale.setScalar(1 + 0.05 * pulse);
+    const age = now - this.impactAt;
+    const flash = 1 - THREE.MathUtils.smoothstep(age, 0, FLASH_DURATION);
+    this.pointlight.intensity = 170 * flash ** 2;
+    for (const bolt of this.bolts) {
+      bolt.material.opacity = 1 - THREE.MathUtils.smoothstep(age, 0.035, 0.18);
+      bolt.visible = bolt.material.opacity > 0;
+    }
+    if (age >= FLASH_DURATION) this.hide();
   }
 }

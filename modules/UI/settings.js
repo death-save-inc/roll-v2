@@ -1,6 +1,5 @@
-
-
 import { EventBus } from "../lib/eventbus.js";
+import { RENDERING_RANGES } from "../lib/rendering-preferences.js";
 
 export class SettingsButton {
     constructor() {
@@ -21,14 +20,6 @@ export class SettingsButton {
     }
 }
 
-function sliderSetting(rendering, key, label, min, max, step = 0.1) {
-    return {
-        label, min, max, step,
-        get: () => rendering[key],
-        set: (value) => { rendering[key] = value; },
-    };
-}
-
 export class SettingsUI {
     constructor(rendering) {
         this.refreshControls = [];
@@ -40,47 +31,74 @@ export class SettingsUI {
 
     init(rendering) {
         this.createElement();
-        const setting = (...args) => sliderSetting(rendering, ...args);
-        this.addSliders('.lighting-controls', [
-            setting('ambientLight', 'Ambient Light', 0, 30),
-            setting('moonLight', 'Moon Light', 0, 10),
-            setting('backgroundLight', 'Background Light', 0, 5),
+        this.addSliders('.lighting-controls', rendering, [
+            ['ambientLight', 'Ambient Light'],
+            ['moonLight', 'Moon Light'],
+            ['backgroundLight', 'Background Light'],
+            ['exposure', 'Exposure'],
         ]);
-        this.addSliders('.postprocessing-controls', [
-            setting('ditherBias', 'Dither Bias', 0, 0.01, 0.0001),
-            setting('colorTolerance', 'Color Tolerance', 0, 0.5),
-            setting('pixelSize', 'Pixel Size', 1, 10),
-            setting('scanlineStrength', 'Scanline Strength', 0, 1, 0.01),
-            setting('scanlineDensity', 'Scanline Density', 0.001, 0.1, 0.001),
+        this.addToggle('.bloom-controls', rendering, 'bloom', 'Bloom');
+        this.addSliders('.bloom-controls', rendering, [
+            ['bloomStrength', 'Bloom Strength'],
+            ['bloomThreshold', 'Bloom Threshold'],
+            ['bloomRadius', 'Bloom Radius'],
         ]);
-        this.element.querySelector('.postprocessing-controls').insertAdjacentHTML(
-            'beforeend', '<div class="settings-separator"><h4>Bloom Effects</h4></div>'
-        );
-        this.addSliders('.postprocessing-controls', [
-            setting('bloomThreshold', 'Bloom Threshold', 0, 1),
-            setting('bloomStrength', 'Bloom Strength', 0, 3),
-            setting('bloomRadius', 'Bloom Radius', 0, 2),
+        this.addSliders('.retro-controls', rendering, [
+            ['ditherAmount', 'Dither Amount', value => `${value}%`],
+            ['pixelSize', 'Pixel Size', value => value === 1 ? 'Off' : `${value} px`],
+            ['colorSteps', 'Color Steps', value => value < 2 ? 'Off' : String(value)],
         ]);
+        for (const [key, label] of [
+            ['protectCards', 'Protect card text'],
+            ['protectDice', 'Protect dice and numbers'],
+            ['protectLabels', 'Protect in-world labels'],
+            ['protectOutlines', 'Protect selection outlines'],
+        ]) {
+            this.addToggle('.protection-controls', rendering, key, label);
+        }
+        for (const button of this.element.querySelectorAll('[data-rendering-preset]')) {
+            button.addEventListener('click', () => {
+                const preset = button.dataset.renderingPreset;
+                if (preset === 'reset') rendering.resetPreferences();
+                else rendering.applyPreset(preset);
+                this.refresh();
+            });
+        }
         this.hide();
     }
 
     createElement() {
         this.element = document.createElement('div');
         this.element.className = 'settings-panel modal';
+        this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-labelledby', 'rendering-settings-title');
         this.element.innerHTML = `
             <div class="settings-content">
                 <div class="settings-header">
-                    <h2>Settings</h2>
-                    <button class="settings-close">×</button>
+                    <h2 id="rendering-settings-title">Settings</h2>
+                    <button type="button" class="settings-close" aria-label="Close settings">×</button>
                 </div>
                 <div class="settings-body">
+                    <div class="rendering-presets" aria-label="Rendering presets" role="group">
+                        <button type="button" data-rendering-preset="dos">DOS</button>
+                        <button type="button" data-rendering-preset="clear">Clear View</button>
+                        <button type="button" data-rendering-preset="reset">Reset</button>
+                    </div>
                     <div class="settings-section">
                         <h3>Lighting</h3>
                         <div class="lighting-controls"></div>
                     </div>
                     <div class="settings-section">
-                        <h3>Post-Processing</h3>
-                        <div class="postprocessing-controls"></div>
+                        <h3>Bloom</h3>
+                        <div class="bloom-controls rendering-controls"></div>
+                    </div>
+                    <div class="settings-section">
+                        <h3>Retro Image</h3>
+                        <div class="retro-controls rendering-controls"></div>
+                    </div>
+                    <div class="settings-section">
+                        <h3>Readability</h3>
+                        <div class="protection-controls rendering-controls"></div>
                     </div>
                 </div>
             </div>
@@ -89,21 +107,36 @@ export class SettingsUI {
         document.body.appendChild(this.element);
     }
 
-    addSliders(selector, settings) {
+    addSliders(selector, rendering, settings) {
         const parent = this.element.querySelector(selector);
-        for (const setting of settings) {
-            parent.appendChild(this.createSlider(setting));
+        for (const [key, label, format] of settings) {
+            parent.appendChild(this.createSlider(rendering, key, label, format));
         }
     }
 
-    createSlider({ label, min, max, step, get, set }) {
+    addToggle(selector, rendering, key, label) {
+        const container = document.createElement('label');
+        container.className = 'rendering-toggle';
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.name = key;
+        container.append(input, label);
+        const refresh = () => { input.checked = rendering.preferences[key]; };
+        input.addEventListener('change', () => rendering.updatePreferences({ [key]: input.checked }));
+        this.refreshControls.push(refresh);
+        refresh();
+        this.element.querySelector(selector).append(container);
+    }
+
+    createSlider(rendering, key, label, format) {
+        const [min, max, step] = RENDERING_RANGES[key];
         const container = document.createElement('label');
         container.className = 'slider-container';
         container.innerHTML = `
             <span class="slider-label">${label}</span>
             <span class="slider-wrapper">
-                <input type="range" class="slider" min="${min}" max="${max}" step="${step}">
-                <span class="slider-value"></span>
+                <input type="range" class="slider" name="${key}" min="${min}" max="${max}" step="${step}">
+                <span class="slider-value" aria-hidden="true"></span>
             </span>
         `;
 
@@ -111,12 +144,14 @@ export class SettingsUI {
         const valueDisplay = container.querySelector('.slider-value');
         const decimals = String(step).split('.')[1]?.length ?? 0;
         const refresh = () => {
-            const value = get();
+            const value = rendering.preferences[key];
             slider.valueAsNumber = value;
-            valueDisplay.textContent = value.toFixed(decimals);
+            const shown = format ? format(value) : value.toFixed(decimals);
+            valueDisplay.textContent = shown;
+            slider.setAttribute('aria-valuetext', shown);
         };
         slider.addEventListener('input', () => {
-            set(slider.valueAsNumber);
+            rendering.updatePreferences({ [key]: slider.valueAsNumber });
             refresh();
         });
 
@@ -137,17 +172,32 @@ export class SettingsUI {
 
         const closeBtn = this.element.querySelector('.settings-close');
         closeBtn.addEventListener('click', () => this.hide());
+        this.element.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape') {
+                event.stopPropagation();
+                this.hide();
+            }
+        });
+    }
+
+    refresh() {
+        this.refreshControls.forEach(refresh => refresh());
     }
 
     show() {
-        this.refreshControls.forEach((refresh) => refresh());
+        if (this.isOpen) return;
+        this.previousFocus = document.activeElement;
+        this.refresh();
         this.element.style.display = 'flex';
         this.isOpen = true;
+        this.element.querySelector('.settings-close').focus();
     }
 
     hide() {
         this.element.style.display = 'none';
         this.isOpen = false;
+        this.previousFocus?.focus();
+        this.previousFocus = null;
     }
 
     toggle() {

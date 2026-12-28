@@ -112,6 +112,7 @@ export class Die {
 
   async createCompleteDie() {
     this.dieParent = new THREE.Object3D();
+    this.dieParent.userData.renderRole = "dice";
 
     await this.createDieMesh();
     await this.createNameMesh();
@@ -167,7 +168,9 @@ export class Die {
       new THREE.Vector3(4, 1, 4),
       1024,
       250,
-      "jacquard12"
+      "jacquard12",
+      "#00000000",
+      "#1a1008"
     );
 
     texture.flipX = true;
@@ -196,13 +199,15 @@ export class Die {
   createNameMesh() {
     this.nameMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(4, 1, 4),
-      new THREE.MeshStandardMaterial({
+      new THREE.MeshBasicMaterial({
         map: this.createNameTexture(),
         transparent: true,
+        depthWrite: false,
         side: THREE.DoubleSide,
       })
     );
 
+    this.nameMesh.userData.renderRole = "label";
     this.nameMesh.rotation.x = -Math.PI;
   }
 

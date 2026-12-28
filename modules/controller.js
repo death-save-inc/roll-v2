@@ -14,7 +14,6 @@ import { CameraController } from "./lib/camera-controller.js";
 import { DieManager } from "./managers/die-manager.js";
 import { DungeonManager } from "./managers/dungeon-manager.js";
 import { SpellVfxPipeline } from "./managers/spell-vfx-pipeline.js";
-import { TreeBillboard } from "./actors/tree.js";
 import { SceneRenderer } from "./lib/scene-renderer.js";
 import { SettingsUI } from "./UI/settings.js";
 
@@ -75,8 +74,7 @@ export class Controller {
 
     this.registerRenderAction("dice", 4, () => this.dieManager.update());
     this._addEffects();
-    this._createExampleWorld();
-    await this.dungeonManager.init();
+    await Promise.all([this._createExampleWorld(), this.dungeonManager.init()]);
     document.body.appendChild(this.renderer.domElement);
   }
 
@@ -86,37 +84,29 @@ export class Controller {
     this.delta = 0;
     this.interval = 1 / 60;
 
-    this.renderer.setAnimationLoop(this._update.bind(this));
+    this._renderFrame();
     this.dungeonManager.rollUI.show();
+    this.renderer.setAnimationLoop(this._update.bind(this));
   }
 
   _update() {
     this.delta += this.clock.getDelta();
     if (this.delta > this.interval) {
-      this.renderActions.forEach((action) => action.render());
-      this.cameraController.controls.update();
-      this.raycaster.update();
-      this.rendering.render(this.selectedObjects);
+      this._renderFrame();
       this.delta %= this.interval;
     }
     this.modelLoader.update(this.delta);
     this.cameraController.update();
   }
 
+  _renderFrame() {
+    this.renderActions.forEach((action) => action.render());
+    this.cameraController.controls.update();
+    this.raycaster.update();
+    this.rendering.render(this.selectedObjects);
+  }
+
   _addEffects() {
-    const loader = new THREE.CubeTextureLoader();
-    const skyboxTexture = loader.load([
-      "assets/models/textures/skybox/bw_px.png", // right
-      "assets/models/textures/skybox/bw_nx.png", // left
-      "assets/models/textures/skybox/bw_py.png", // top
-      "assets/models/textures/skybox/bw_ny.png", // bottom
-      "assets/models/textures/skybox/bw_pz.png", // front
-      "assets/models/textures/skybox/bw_nz.png", // back
-    ]);
-
-    // Set it as the scene background
-    // this.scene.background = skyboxTexture;
-
     const lightning = new LightningEffect(this.scene, 2, 0);
     const rain = new RainEffect(this.scene, 2000);
     this.registerRenderAction("lightning", 9, () => lightning.update());
@@ -124,50 +114,9 @@ export class Controller {
   }
 
   _createExampleWorld() {
-    const brazier1 = new Brazier(
-      this,
-      "brazierLeft",
-      1,
-      new THREE.Vector3(-9, 2, 0),
-      new THREE.Vector3(1.5, 1.5, 1.5)
-    );
-
-    const brazier2 = new Brazier(
-      this,
-      "brazierLeft",
-      1,
-      new THREE.Vector3(9, 2, 0),
-      new THREE.Vector3(1.5, 1.5, 1.5)
-    );
-
-    const wall = new Wall(
-      this,
-      "wall",
-      1,
-      new THREE.Vector3(0, 0, 8),
-      new THREE.Vector3(3, 3, 3)
-    );
-
-    // random trees minimum distance from camera
-    for (let i = 0; i < 100; i++) {
-      const x = Math.random() * 1000 - 500;
-      const z = Math.random() * 100 + 50;
-
-      // keep aspect ratio of tree consistent by using same random value for x and z scale
-      const randomScale = 10 + Math.random() * 100;
-      const scaleX = randomScale;
-      const scaleY = randomScale;
-      const scaleZ = randomScale;
-      new TreeBillboard(
-        this,
-        `tree${i}`,
-        1,
-        new THREE.Vector3(x, 50 * Math.random(), 20 + z),
-        new THREE.Vector3(scaleX, scaleY, scaleZ)
-      );
-    }
-
-    // const skeleton = new Skeleton(this, "skeleton", 1, new THREE.Vector3(0, 4, 0), new THREE.Vector3(4,4, 4));
+    const wall = new Wall(this);
+    const braziers = new Brazier(this);
+    return Promise.all([wall.init(), braziers.init()]);
   }
 
   setSelectedObjects(obj) {

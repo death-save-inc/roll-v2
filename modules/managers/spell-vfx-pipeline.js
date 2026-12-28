@@ -24,9 +24,13 @@ export class SpellVfxPipeline {
     try {
       EventBus.emit("roll:busy");
       cardManager.setStackShape();
-      this.swirles.show();
-      await delayAndAWait(() => this.baseCircle.show(), 100);
-      await delayAndAWait(() => this.runes.show(), 1000);
+      this.runes.show();
+      const hitAltar = await delayAndAWait(() => this.swirles.show(), 400);
+      if (!hitAltar) {
+        cardManager.restoreLayout();
+        return;
+      }
+      this.baseCircle.show();
       EventBus.emit("roll:start", {});
       await dieManager.showDice();
 

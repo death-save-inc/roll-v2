@@ -1,13 +1,96 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Actor } from "./actor.js";
 import { Interaction } from "../lib/interaction.js";
 import { CardUI } from "../UI/card.js";
+import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
+
+const cardRotation = new THREE.Matrix4();
+const cardFace = "#1a1b20";
+const cardInk = "#ffff00";
+const patternGray = "#747477";
+const rankFont = "144px jacquard12, sans-serif";
+const patternFont = "240px lithops, sans-serif";
+let cardModel;
+let cardFontLoad;
+let stippleTile;
+export const CARD_STACK_BASE_Y = ALTAR_SURFACE_Y + 0.05;
+export const CARD_STACK_ROTATION = new THREE.Quaternion().setFromAxisAngle(
+  new THREE.Vector3(1, 0, 0), -Math.PI / 2
+);
+
+function drawCardPattern(context, name, width, height) {
+  const initials = Array.from(name.replace(/\s/g, "").toUpperCase()).slice(0, 4);
+
+  if (!stippleTile) {
+    stippleTile = document.createElement("canvas");
+    stippleTile.width = stippleTile.height = 36;
+    const tile = stippleTile.getContext("2d");
+    let seed = 41;
+    for (let y = 0; y < 36; y += 4) {
+      for (let x = 0; x < 36; x += 4) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        tile.fillStyle = seed & 0x80000000 ? patternGray : "#515156";
+        tile.fillRect(x, y, 3, seed & 0x40000000 ? 3 : 4);
+      }
+    }
+  }
+
+  context.font = patternFont;
+  context.fillStyle = patternGray;
+  const rows = Math.max(1, Math.ceil(initials.length / 2));
+  const cellWidth = (width - 72) / 2;
+  const cellHeight = (height - 160) / rows;
+  initials.forEach((letter, index) => {
+    const row = Math.floor(index / 2);
+    const columns = Math.min(2, initials.length - row * 2);
+    const x = width / 2 + (index % 2 - (columns - 1) / 2) * cellWidth;
+    const y = 38 + (row + 0.5) * cellHeight;
+    const { actualBoundingBoxLeft, actualBoundingBoxRight,
+      actualBoundingBoxAscent, actualBoundingBoxDescent } = context.measureText(letter);
+    const glyphWidth = actualBoundingBoxLeft + actualBoundingBoxRight;
+    const glyphHeight = actualBoundingBoxAscent + actualBoundingBoxDescent;
+    context.save();
+    context.translate(x, y);
+    context.scale((cellWidth - 8) / Math.max(1, glyphWidth),
+      (cellHeight - 9) / Math.max(1, glyphHeight));
+    context.fillText(letter, (actualBoundingBoxLeft - actualBoundingBoxRight) / 2,
+      (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2);
+    context.restore();
+  });
+
+  // Use the glyph silhouettes to mask the grain before laying down the card stock color.
+  context.globalCompositeOperation = "source-in";
+  context.fillStyle = context.createPattern(stippleTile, "repeat");
+  context.fillRect(0, 0, width, height);
+  context.globalCompositeOperation = "destination-over";
+  context.fillStyle = cardFace;
+  context.fillRect(0, 0, width, height);
+  context.globalCompositeOperation = "source-over";
+}
+
+async function loadCardModel(controller) {
+  const { model } = await controller.loadModel("assets/models/moonwell-card.glb");
+  const parts = [];
+  model.traverse((object) => {
+    if (object.isMesh) parts.push(object);
+  });
+
+  // Keep the Blender material slots on a single mesh so every surface shares one pick target.
+  const geometry = mergeGeometries(parts.map((part) => part.geometry), true);
+  const materials = parts.map((part) => part.material);
+  parts.forEach((part) => part.geometry.dispose());
+  if (!geometry || !materials.some((material) => material.name === "Portrait")) {
+    throw new Error("The Moonwell card needs compatible geometry and a Portrait material");
+  }
+  geometry.computeBoundingBox();
+  return { geometry, materials };
+}
 
 export class Card extends Actor {
   constructor(controller, player) {
     super(controller, "card", 0);
     this.player = player;
-    this.position = new THREE.Vector3(0, -2, 0);
     this.desiredPosition = null;
     this.desiredRotation = null;
     this.rank = 1;
@@ -54,6 +137,13 @@ export class Card extends Actor {
 
     if (this.desiredPosition) {
       this.mesh.position.lerp(this.desiredPosition, 0.05);
+
+      // While turning between stack and fan, keep the lowest corner above the seal.
+      const { x, y, z } = this.mesh.geometry.boundingBox.max;
+      const rotation = cardRotation.makeRotationFromQuaternion(this.mesh.quaternion).elements;
+      const halfHeight = Math.abs(rotation[1]) * x + Math.abs(rotation[5]) * y
+        + Math.abs(rotation[9]) * z;
+      this.mesh.position.y = Math.max(this.mesh.position.y, ALTAR_SURFACE_Y + 0.02 + halfHeight);
     }
   }
 
@@ -71,165 +161,125 @@ export class Card extends Actor {
     if (this.mesh) {
       this.controller.scene.remove(this.mesh);
       this.mesh.geometry.dispose();
-      this.mesh.material[5].map.dispose();
-      new Set(this.mesh.material).forEach((material) => material.dispose());
+      this.frontMaterial.map.dispose();
+      this.mesh.material.forEach((material) => material.dispose());
+      this.lettering.value.dispose();
       this.mesh = null;
+      this.frontMaterial = null;
+      this.lettering = null;
     }
   }
 
-  async generateCardTexture(idx) {
+  async generateCardTextures(rank) {
+    cardFontLoad ??= Promise.all([document.fonts.load(rankFont), document.fonts.load(patternFont)]);
+    await cardFontLoad;
     const defaultImage = "assets/models/textures/dragon.jpg";
     const { name, imageSrc } = this.player;
-    let texture;
+    let portrait;
     try {
-      texture = await this.controller.loadTexture(imageSrc || defaultImage);
+      portrait = await this.controller.loadTexture(imageSrc || defaultImage);
     } catch (error) {
       if (!imageSrc || imageSrc === defaultImage) throw error;
-      texture = await this.controller.loadTexture(defaultImage);
+      portrait = await this.controller.loadTexture(defaultImage);
     }
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 512;
-    canvas.height = 768;
-    const ctx = canvas.getContext("2d");
+    try {
+      const width = 512;
+      const height = 768;
+      const padding = 20;
+      const art = document.createElement("canvas");
+      const text = document.createElement("canvas");
+      art.width = text.width = width;
+      art.height = text.height = height;
+      const artwork = art.getContext("2d");
+      const lettering = text.getContext("2d");
 
-    //Background
-    ctx.fillStyle = "rgb(0, 0, 0)";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+      drawCardPattern(artwork, name, width, height);
 
-    const padding = 25;
-    const glyphX = padding / 2;
-    const glyphY = padding;
-    const glyphWidth = canvas.width - padding;
-    const glyphHeight = canvas.height - padding * 2;
+      const portraitWidth = width - 68;
+      const portraitHeight = height - 80;
+      const portraitTop = padding + 8;
+      const portraitWindow = new Path2D();
+      portraitWindow.ellipse(width / 2, portraitTop + portraitHeight / 2, portraitWidth / 2,
+        portraitHeight / 2, 0, 0, Math.PI * 2);
 
-    //Glyph Background Rect
-    ctx.fillStyle = "#1A1B20";
-    ctx.fillRect(glyphX, glyphY, glyphWidth, glyphHeight);
+      const scale = Math.max(portraitWidth / portrait.image.width, portraitHeight / portrait.image.height);
+      const imageWidth = portrait.image.width * scale;
+      const imageHeight = portrait.image.height * scale;
+      artwork.save();
+      artwork.clip(portraitWindow);
+      artwork.drawImage(portrait.image, (width - imageWidth) / 2,
+        portraitTop + (portraitHeight - imageHeight) / 2, imageWidth, imageHeight);
+      artwork.restore();
 
-    //Inner Padded Rect
-    const innerPadding = padding / 2;
-    const innerX = glyphX + innerPadding;
-    const innerY = glyphY + innerPadding;
-    const innerWidth = glyphWidth - innerPadding * 2;
-    const innerHeight = glyphHeight - innerPadding * 2;
+      // Shade the inside of the frame and give the name a dark footing.
+      artwork.shadowColor = "#08090b";
+      artwork.shadowBlur = 20;
+      artwork.lineWidth = 12;
+      artwork.strokeStyle = "#101115";
+      artwork.strokeRect(0, 0, width, height);
+      artwork.shadowBlur = 0;
+      const footer = artwork.createLinearGradient(0, height - 154, 0, height - 16);
+      footer.addColorStop(0, "transparent");
+      footer.addColorStop(1, cardFace);
+      artwork.fillStyle = footer;
+      artwork.fillRect(0, height - 154, width, 154);
 
-    //Glyph Text (with clipping and Y-centering)
-    const text = name.length > 4 ? name.slice(0, 4) : name;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "#595959";
+      lettering.fillStyle = cardInk;
+      lettering.font = rankFont;
+      const order = String(rank | 0);
+      const rankInk = lettering.measureText(order);
+      lettering.fillText(order, padding + rankInk.actualBoundingBoxLeft,
+        padding + rankInk.actualBoundingBoxAscent, width - padding * 2);
 
-    // Use large font size
-    let fontSize = innerHeight * 1.4;
-    ctx.font = `${fontSize}px lithops, sans-serif`;
+      lettering.font = "86px jacquard12, sans-serif";
+      lettering.textAlign = "center";
+      const nameInk = lettering.measureText(name);
+      lettering.fillText(name, width / 2, height - 48 - nameInk.actualBoundingBoxDescent,
+        width - padding * 3);
 
-    const centerX = innerX + innerWidth / 2;
-
-    // Measure for vertical alignment
-    const metrics = ctx.measureText(text);
-    const textHeight =
-      metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-    const centerY =
-      innerY +
-      innerHeight / 2 +
-      (metrics.actualBoundingBoxAscent - textHeight / 2);
-
-    //Clip to padded box
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(innerX, innerY, innerWidth, innerHeight);
-    ctx.clip();
-
-    ctx.fillText(text, centerX, centerY);
-    ctx.restore();
-
-    //Optional Debug (Visual Aid for Alignment)
-    // ctx.strokeStyle = 'red';
-    // ctx.strokeRect(glyphX, glyphY, glyphWidth, glyphHeight);
-    // ctx.strokeStyle = 'lime';
-    // ctx.strokeRect(innerX, innerY, innerWidth, innerHeight);
-
-    //Oval Clipping Path for Character Image
-    const xRadius = canvas.width / 2 - padding * 2;
-    const yRadius = canvas.height / 2 - padding * 2;
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(
-      canvas.width / 2,
-      canvas.height / 2,
-      xRadius + 20,
-      yRadius,
-      0,
-      0,
-      Math.PI * 2
-    );
-    ctx.closePath();
-    ctx.clip();
-
-    ctx.drawImage(texture.image, 30, 50, 452, 668);
-    texture.dispose();
-    ctx.restore();
-
-    //Top-left index number
-    ctx.fillStyle = "yellow";
-    ctx.font = "bold 250px jacquard12, sans-serif";
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    const size = ctx.measureText(idx | 0);
-    ctx.fillText(
-      idx | 0,
-      padding,
-      size.actualBoundingBoxAscent + padding * 1.5
-    );
-
-    //Bottom Name Centered
-    ctx.font = "bold 120px jacquard12, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "bottom";
-    ctx.fillText(name, canvas.width / 2, canvas.height - padding * 2);
-
-    return new THREE.CanvasTexture(canvas);
+      const artworkTexture = new THREE.CanvasTexture(art);
+      artworkTexture.colorSpace = THREE.SRGBColorSpace;
+      return { artwork: artworkTexture, lettering: new THREE.CanvasTexture(text) };
+    } finally {
+      portrait.dispose();
+    }
   }
 
   async generateCard() {
-    const frontTexture = await this.generateCardTexture(this.rank);
-
-    // const link = document.createElement('a');
-    // link.download = `${this.name}.png`
-    // link.href = frontTexture.image.toDataURL('image/png');
-    // link.click();
-
-    const frontMaterial = new THREE.MeshBasicMaterial({
-      map: frontTexture,
-      transparent: true,
+    cardModel ??= loadCardModel(this.controller).catch((error) => {
+      cardModel = null;
+      throw error;
     });
-
-    const backMaterial = new THREE.MeshBasicMaterial({ color: 0x000000 });
-    const sideMaterial = new THREE.MeshBasicMaterial({ color: 0xaaaaaa });
-
-    const materials = [
-      sideMaterial,
-      sideMaterial,
-      sideMaterial,
-      sideMaterial,
-      backMaterial,
-      frontMaterial,
-    ];
-
-    materials.forEach((mat) => {
-      mat.reflectivity = 0;
-      mat.emissiveIntensity = 0.0;
+    const model = await cardModel;
+    const { artwork, lettering } = await this.generateCardTextures(this.rank);
+    this.lettering = new THREE.Uniform(lettering);
+    const front = new THREE.MeshBasicMaterial({ map: artwork });
+    this.frontMaterial = front;
+    front.userData.cardCoverage = 0.5;
+    front.userData.renderRole = "card";
+    front.onBeforeCompile = (shader) => {
+      shader.uniforms.cardLettering = this.lettering;
+      // Use the surface's own UVs and depth for both artwork and lettering.
+      shader.fragmentShader = /* glsl */ `
+        uniform sampler2D cardLettering;
+        float cardLetteringAlpha;
+      ` + shader.fragmentShader.replace("#include <map_fragment>", /* glsl */ `
+        #include <map_fragment>
+        vec4 lettering = texture2D(cardLettering, vMapUv);
+        cardLetteringAlpha = lettering.a;
+        diffuseColor.rgb = mix(diffuseColor.rgb, lettering.rgb, cardLetteringAlpha);
+      `);
+    };
+    const materials = model.materials.map((source) => {
+      if (source.name === "Portrait") return front;
+      const material = source.clone();
+      material.userData.cardCoverage = source.name === "Edge" ? 1 : 0.5;
+      return material;
     });
-    const height = 5;
-    const ratio = 2 / 3;
-    const geometry = new THREE.BoxGeometry(height * ratio, height, 0.02);
-    this.mesh = new THREE.Mesh(geometry, materials);
-    this.mesh.position.copy(this.position);
-
-    // Mark this mesh as excluded from bloom effect
-    this.mesh.userData.isCard = true;
+    this.mesh = new THREE.Mesh(model.geometry.clone(), materials);
+    this.mesh.position.y = CARD_STACK_BASE_Y;
+    this.mesh.quaternion.copy(CARD_STACK_ROTATION);
     this.mesh.userData.excludeFromBloom = true;
   }
 
@@ -237,14 +287,16 @@ export class Card extends Actor {
     if (!this.mesh) return;
     this.rank = rank;
     const version = ++this.textureVersion;
-    const frontTexture = await this.generateCardTexture(rank);
+    const { artwork, lettering } = await this.generateCardTextures(rank);
     if (!this.mesh || version !== this.textureVersion) {
-      frontTexture.dispose();
+      artwork.dispose();
+      lettering.dispose();
       return;
     }
-    const frontMaterial = this.mesh.material[5];
-    frontMaterial.map.dispose();
-    frontMaterial.map = frontTexture;
-    frontMaterial.needsUpdate = true;
+    const front = this.frontMaterial;
+    front.map.dispose();
+    this.lettering.value.dispose();
+    front.map = artwork;
+    this.lettering.value = lettering;
   }
 }
