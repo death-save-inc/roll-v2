@@ -4,7 +4,7 @@ import { DitherPass } from "../shaders/dither-pass.js";
 import { SceneBloomPass } from "../shaders/scene-bloom-pass.js";
 import { SceneCapturePass } from "../shaders/scene-capture-pass.js";
 import {
-    CLEAR_VIEW_EFFECTS, DEFAULT_RENDERING, DOS_EFFECTS,
+    CLEAR_VIEW_EFFECTS, COURTYARD_EFFECTS, DEFAULT_RENDERING, DOS_EFFECTS,
     loadRenderingPreferences, renderingPreferences, saveRenderingPreferences,
 } from "./rendering-preferences.js";
 
@@ -30,11 +30,20 @@ export class SceneRenderer {
 
     init(camera) {
         this.camera = camera;
-        this.#ambient = new THREE.HemisphereLight(0x8899aa, 0x332211);
-        this.#moon = new THREE.DirectionalLight(0xaabbff);
-        this.#moon.position.set(8, 20, 10);
+        this.#ambient = new THREE.HemisphereLight(0xa6ac93, 0x52493b);
+        this.#moon = new THREE.DirectionalLight(0xd0d5bb);
+        this.#moon.position.set(-12, 16, 19);
         this.#moon.target.position.set(0, 4, 2);
-        this.#background = new THREE.DirectionalLight(0xaabbff);
+        this.#moon.castShadow = true;
+        this.#moon.shadow.mapSize.set(1024, 1024);
+        const shadowCamera = this.#moon.shadow.camera;
+        Object.assign(shadowCamera, { left: -12, right: 12, top: 12, bottom: -12, far: 46 });
+        shadowCamera.updateProjectionMatrix();
+        this.#moon.shadow.normalBias = 0.045;
+        // The courtyard architecture and braziers are static.
+        this.#moon.shadow.autoUpdate = false;
+        this.#moon.shadow.needsUpdate = true;
+        this.#background = new THREE.DirectionalLight(0xd0c3aa);
         this.#background.position.set(-8, 20, -10);
         this.#background.target.position.set(0, 4, 2);
         this.scene.add(this.#ambient, this.#moon, this.#moon.target,
@@ -86,7 +95,8 @@ export class SceneRenderer {
 
         const preferences = this.debug ? { ...this.preferences, ...CLEAR_VIEW_EFFECTS } : this.preferences;
         const hasSelection = selectedObjects.length > 0;
-        const retro = preferences.pixelSize > 1 || preferences.colorSteps >= 2 || preferences.ditherAmount > 0;
+        const retro = preferences.pixelSize > 1 || preferences.colorSteps >= 2
+            || preferences.ditherAmount > 0 || preferences.printGrade > 0;
         this.#bloom.configure(preferences, this.pixelRatio);
         const protectObjects = (retro || this.#bloom.enabled)
             && (preferences.protectCards || preferences.protectDice || preferences.protectLabels);
@@ -103,7 +113,8 @@ export class SceneRenderer {
     }
 
     applyPreset(preset) {
-        this.updatePreferences(preset === "dos" ? DOS_EFFECTS : CLEAR_VIEW_EFFECTS);
+        const presets = { courtyard: COURTYARD_EFFECTS, dos: DOS_EFFECTS, clear: CLEAR_VIEW_EFFECTS };
+        this.updatePreferences(presets[preset]);
     }
 
     resetPreferences() {

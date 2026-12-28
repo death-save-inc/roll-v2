@@ -4,11 +4,11 @@ import { Actor } from "./actor.js";
 import { Interaction } from "../lib/interaction.js";
 import { CardUI } from "../UI/card.js";
 import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
+import { YELLOW_ACCENT } from "../lib/rendering-palette.js";
 
 const cardRotation = new THREE.Matrix4();
-const cardFace = "#1a1b20";
-const cardInk = "#ffff00";
-const patternGray = "#747477";
+const cardFace = "#1c1b19";
+const patternGray = "#82796b";
 const rankFont = "144px jacquard12, sans-serif";
 const patternFont = "240px lithops, sans-serif";
 let cardModel;
@@ -30,7 +30,7 @@ function drawCardPattern(context, name, width, height) {
     for (let y = 0; y < 36; y += 4) {
       for (let x = 0; x < 36; x += 4) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        tile.fillStyle = seed & 0x80000000 ? patternGray : "#515156";
+        tile.fillStyle = seed & 0x80000000 ? patternGray : "#504a40";
         tile.fillRect(x, y, 3, seed & 0x40000000 ? 3 : 4);
       }
     }
@@ -225,7 +225,7 @@ export class Card extends Actor {
       artwork.fillStyle = footer;
       artwork.fillRect(0, height - 154, width, 154);
 
-      lettering.fillStyle = cardInk;
+      lettering.fillStyle = YELLOW_ACCENT;
       lettering.font = rankFont;
       const order = String(rank | 0);
       const rankInk = lettering.measureText(order);

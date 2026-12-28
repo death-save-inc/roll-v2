@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { TextRenderer } from "../lib/text-renderer.js";
+import { YELLOW_ACCENT } from "../lib/rendering-palette.js";
 import { delayAndAWait } from "../utils/utils.js";
 
 export class Die {
@@ -137,7 +138,7 @@ export class Die {
       new THREE.MeshStandardMaterial({
         map: texture,
         transparent: true,
-        emissive: new THREE.Color(0x00ffff),
+        emissive: new THREE.Color(YELLOW_ACCENT),
         emissiveIntensity: 1,
         side: THREE.DoubleSide,
       })
@@ -229,11 +230,11 @@ export class Die {
 
   highlightResult(number) {
     if (number === 20) {
-      this.numberMesh.material.emissive = new THREE.Color(0x00ff00);
+      this.numberMesh.material.emissive.setHex(0xa6c17d);
     } else if (number === 1) {
-      this.numberMesh.material.emissive = new THREE.Color(0xff0000);
+      this.numberMesh.material.emissive.setHex(0xe17e67);
     } else {
-      this.numberMesh.material.emissive = new THREE.Color(0xffff00);
+      this.numberMesh.material.emissive.set(YELLOW_ACCENT);
     }
   }
 

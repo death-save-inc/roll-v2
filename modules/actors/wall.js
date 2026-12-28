@@ -16,15 +16,19 @@ export class Wall {
     altar.name = "altarPlatform";
     ruins.name = "moonwellRuins";
     woodland.name = "moonwellWoodland";
-    ruins.traverse((object) => {
-      if (object.isMesh) object.receiveShadow = true;
-    });
-
     const { scene } = this.controller;
     const atmosphere = new CourtyardAtmosphere(scene);
     const watchers = new WoodlandWatchers(scene, atmosphere);
-    atmosphere.addFog(ruins);
-    atmosphere.addFog(woodland);
+    for (const root of [altar, ruins, woodland]) {
+      atmosphere.addFog(root, { weathered: true });
+    }
+    for (const root of [altar, ruins]) {
+      root.traverse(object => {
+        if (!object.isMesh) return;
+        object.castShadow = true;
+        object.receiveShadow = true;
+      });
+    }
     this.controller.registerRenderAction("courtyard atmosphere", 8, () => {
       watchers.update(atmosphere.update());
     });

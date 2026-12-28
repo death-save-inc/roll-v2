@@ -3,6 +3,7 @@ import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
+import { YELLOW_ACCENT } from "../lib/rendering-palette.js";
 
 const RUNES = [
   "ᚠ",
@@ -24,10 +25,10 @@ const RUNES = [
 ];
 
 const COLORS = {
-  circle: 0xff914a,
-  star: 0xff6a26,
-  ring: 0xf5551f,
-  glyph: 0x57ffa2,
+  circle: YELLOW_ACCENT,
+  star: 0xff8a30,
+  ring: 0xfcad27,
+  glyph: 0x65ff99,
 };
 
 const SCORCH_SIZE = 10;

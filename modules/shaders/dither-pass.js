@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { ditherFragmentShader, screenVertexShader } from "./dither-shader.js";
+import { YELLOW_ACCENT } from "../lib/rendering-palette.js";
 
 export class DitherPass extends Pass {
     constructor(scenePass, bloomPass) {
@@ -16,9 +17,11 @@ export class DitherPass extends Pass {
             pixelSize: { value: 1 },
             colorSteps: { value: 0 },
             ditherAmount: { value: 0 },
+            printGrade: { value: 0 },
             bloomStrength: { value: 0 },
             toneMappingExposure: { value: 1 },
             outlineWidth: { value: 1 },
+            accentColor: { value: new THREE.Color(YELLOW_ACCENT).convertLinearToSRGB() },
             protectObjects: { value: false },
             hasSelection: { value: false },
             protectOutlines: { value: true },
@@ -44,6 +47,7 @@ export class DitherPass extends Pass {
             : 1;
         this.uniforms.colorSteps.value = preferences.colorSteps;
         this.uniforms.ditherAmount.value = preferences.ditherAmount / 100;
+        this.uniforms.printGrade.value = preferences.printGrade / 100;
         this.uniforms.bloomStrength.value = this.bloomPass.enabled ? preferences.bloomStrength : 0;
         this.uniforms.toneMappingExposure.value = preferences.exposure;
         this.uniforms.outlineWidth.value = Math.max(1, Math.round(2 * pixelRatio));

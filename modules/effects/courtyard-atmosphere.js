@@ -23,6 +23,14 @@ const atmosphere = /* glsl */ `
 const courtyardFog = /* glsl */ `
     varying vec3 fogWorldPosition;
 
+    float stoneWeathering(vec3 point) {
+        vec2 surface = point.xz + point.y * vec2(0.71, -0.47);
+        float deposits = texture2D(driftNoise, surface * 0.028).r;
+        float grain = texture2D(driftNoise, surface * 0.21 + vec2(0.19, 0.37)).r;
+        float chips = smoothstep(0.44, 0.76, deposits) * smoothstep(0.52, 0.85, grain);
+        return mix(0.74, 1.08, deposits) + (grain - 0.5) * 0.20 - chips * 0.27;
+    }
+
     vec3 scatterMist(vec3 surfaceColor) {
         vec3 ray = fogWorldPosition - cameraPosition;
         float distanceToSurface = length(ray);
@@ -37,13 +45,13 @@ const courtyardFog = /* glsl */ `
         // Integrate the low mist banks along the ray up to the visible surface.
         for (int step = 0; step < steps; step++) {
             vec3 point = cameraPosition + direction * (marchStart + (float(step) + 0.5) * stepLength);
-            float heightDensity = exp(-max(point.y - 0.8, 0.0) * 0.23);
-            float banks = smoothstep(0.25, 0.75, driftingNoise(point.xz * 0.005 + point.y * vec2(0.013, -0.01)));
-            float clearing = smoothstep(10.0, 27.0, length(point.xz));
-            opticalDepth += (0.004 + heightDensity * mix(0.018, 0.095, banks) * clearing) * stepLength;
+            float heightDensity = exp(-max(point.y - 0.6, 0.0) * 0.44);
+            float banks = smoothstep(0.34, 0.72, driftingNoise(point.xz * 0.008 + point.y * vec2(0.013, -0.01)));
+            float clearing = smoothstep(11.0, 26.0, length(point.xz));
+            opticalDepth += (0.002 + heightDensity * mix(0.009, 0.14, banks) * clearing) * stepLength;
         }
 
-        vec3 scattering = mistColor * (0.72 + 0.7 * moonGlow(direction));
+        vec3 scattering = mistColor * (0.64 + 0.55 * moonGlow(direction));
         return mix(scattering, surfaceColor, exp(-opticalDepth));
     }
 `;
@@ -67,20 +75,20 @@ const skyFragment = /* glsl */ `
         float elevation = max(direction.y, 0.0);
         float horizon = exp(-elevation * 6.0);
         float moonlight = moonGlow(direction);
-        vec3 sky = mix(vec3(0.008, 0.013, 0.029), mistColor * 0.78, horizon);
-        sky += vec3(0.031, 0.046, 0.072) * moonlight;
+        vec3 sky = mix(vec3(0.012, 0.015, 0.011), mistColor * 0.78, horizon);
+        sky += vec3(0.017, 0.019, 0.013) * moonlight;
 
         vec2 cloudPosition = direction.xz / (0.33 + elevation) * 0.36;
-        float clouds = smoothstep(0.33, 0.71, driftingNoise(cloudPosition));
+        float clouds = smoothstep(0.40, 0.64, driftingNoise(cloudPosition));
         clouds *= smoothstep(0.0, 0.16, elevation);
         float stars = textureCube(nightSky, vec3(-direction.x, direction.yz)).r;
-        sky += vec3(0.38, 0.52, 0.8) * stars * smoothstep(0.03, 0.3, elevation) * (1.0 - clouds);
-        sky += vec3(0.024, 0.034, 0.049) * clouds * (0.35 + moonlight);
+        sky += vec3(0.24, 0.26, 0.20) * stars * smoothstep(0.03, 0.3, elevation) * (1.0 - clouds);
+        sky = mix(sky, sky * 0.48 + vec3(0.005, 0.006, 0.004), clouds);
 
         float moonAngle = length(direction - moonDirection);
         float moonEdge = max(fwidth(moonAngle), 0.001);
         float moonDisc = 1.0 - smoothstep(0.022 - moonEdge, 0.022 + moonEdge, moonAngle);
-        sky += vec3(1.0, 1.16, 1.42) * (0.13 * exp(-moonAngle * 17.0) + moonDisc) * (1.0 - 0.72 * clouds);
+        sky += vec3(0.85, 0.79, 0.60) * (0.067 * exp(-moonAngle * 20.0) + moonDisc) * (1.0 - 0.72 * clouds);
         gl_FragColor = vec4(sky, 1.0);
         #include <colorspace_fragment>
     }
@@ -107,7 +115,7 @@ export class CourtyardAtmosphere {
             driftNoise: { value: makeDriftTexture() },
             atmosphereTime: { value: 0 },
             moonDirection: { value: new THREE.Vector3(-0.38, 0.34, 0.86).normalize() },
-            mistColor: { value: new THREE.Color(0x456479) },
+            mistColor: { value: new THREE.Color(0x49513e) },
         };
         this.startedAt = performance.now();
 
@@ -134,10 +142,17 @@ export class CourtyardAtmosphere {
         scene.add(sky);
     }
 
-    addFog(root) {
+    addFog(root, { weathered = false } = {}) {
+        const materials = new Set();
         root.traverse(object => {
             if (!object.isMesh) return;
-            object.material.onBeforeCompile = shader => {
+            for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+                materials.add(material);
+            }
+        });
+        for (const material of materials) {
+            material.customProgramCacheKey = () => weathered ? "weathered courtyard fog" : "courtyard fog";
+            material.onBeforeCompile = shader => {
                 Object.assign(shader.uniforms, this.uniforms);
                 shader.vertexShader = /* glsl */ `
                     varying vec3 fogWorldPosition;
@@ -154,11 +169,12 @@ export class CourtyardAtmosphere {
                 `);
                 shader.fragmentShader = atmosphere + courtyardFog
                     + shader.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
+                        ${weathered ? "outgoingLight *= stoneWeathering(fogWorldPosition);" : ""}
                         outgoingLight = scatterMist(outgoingLight);
                         #include <opaque_fragment>
                     `);
             };
-        });
+        }
     }
 
     update() {

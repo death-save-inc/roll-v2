@@ -38,15 +38,15 @@ export class MagicSwirles {
     controller.scene.add(this.vfx);
     this.clock = new THREE.Clock();
 
-    this.pointlight = new THREE.PointLight(0xc3ffed, 0);
+    this.pointlight = new THREE.PointLight(0xa6ffba, 0);
     this.pointlight.position.set(0, 3.2, 0);
     this.pointlight.castShadow = true;
     this.vfx.add(this.pointlight);
 
     this.bolts = [
-      { height: 13, angle: 0, spread: 1.6, radius: 0.07, color: 0xc3ecff, brightness: 3 },
-      { height: 10, angle: 2.1, spread: 3.8, radius: 0.035, color: 0x78aaff, brightness: 2 },
-      { height: 9, angle: 4.2, spread: 3.4, radius: 0.035, color: 0x78aaff, brightness: 2 },
+      { height: 13, angle: 0, spread: 1.6, radius: 0.07, color: 0xc8ffd0, brightness: 2.5 },
+      { height: 10, angle: 2.1, spread: 3.8, radius: 0.035, color: 0x51f9a0, brightness: 1.7 },
+      { height: 9, angle: 4.2, spread: 3.4, radius: 0.035, color: 0x51f9a0, brightness: 1.7 },
     ].map(({ height, angle, spread, radius, color, brightness }) => {
       const curve = new LightningCurve(height, angle, spread);
       const geometry = new THREE.TubeGeometry(curve, BOLT_SEGMENTS, radius, BOLT_SIDES, false);
@@ -108,7 +108,7 @@ export class MagicSwirles {
 
     const age = now - this.impactAt;
     const flash = 1 - THREE.MathUtils.smoothstep(age, 0, FLASH_DURATION);
-    this.pointlight.intensity = 170 * flash ** 2;
+    this.pointlight.intensity = 105 * flash ** 2;
     for (const bolt of this.bolts) {
       bolt.material.opacity = 1 - THREE.MathUtils.smoothstep(age, 0.035, 0.18);
       bolt.visible = bolt.material.opacity > 0;

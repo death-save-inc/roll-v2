@@ -18,14 +18,14 @@ export class FlyingRunes {
     this.fadeables = [];
 
     this.COLORS = {
-      ringInner: 0x1a0000, // almost black crimson
-      ringMid: 0xff3200, // lava orange-red
-      ringOuter: 0xfff4a3, // searing yellow-white edge
-      midPos: 0.46, // where the orange peaks
+      ringInner: 0x1d0d09,
+      ringMid: 0xb65a42,
+      ringOuter: 0xe4c28d,
+      midPos: 0.46,
 
-      accent: 0xff6b00, // lines / glyphs / accents
-      light: 0xff0000, // point light color
-      glyph: 0x57ffa2,
+      accent: 0xba7956,
+      light: 0x64ff91,
+      glyph: 0x65ff99,
     };
 
     this._buildVFX();

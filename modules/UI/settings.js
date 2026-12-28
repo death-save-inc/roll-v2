@@ -44,6 +44,7 @@ export class SettingsUI {
             ['bloomRadius', 'Bloom Radius'],
         ]);
         this.addSliders('.retro-controls', rendering, [
+            ['printGrade', 'Print Grade', value => value === 0 ? 'Off' : `${value}%`],
             ['ditherAmount', 'Dither Amount', value => `${value}%`],
             ['pixelSize', 'Pixel Size', value => value === 1 ? 'Off' : `${value} px`],
             ['colorSteps', 'Color Steps', value => value < 2 ? 'Off' : String(value)],
@@ -80,6 +81,7 @@ export class SettingsUI {
                 </div>
                 <div class="settings-body">
                     <div class="rendering-presets" aria-label="Rendering presets" role="group">
+                        <button type="button" data-rendering-preset="courtyard">Courtyard</button>
                         <button type="button" data-rendering-preset="dos">DOS</button>
                         <button type="button" data-rendering-preset="clear">Clear View</button>
                         <button type="button" data-rendering-preset="reset">Reset</button>

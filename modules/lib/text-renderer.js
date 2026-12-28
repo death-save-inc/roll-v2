@@ -1,5 +1,6 @@
 import { FontLoader } from "three/addons/loaders/FontLoader.js";
 import * as THREE from "three";
+import { YELLOW_ACCENT } from "./rendering-palette.js";
 
 export class TextRenderer {
   constructor(controller) {
@@ -28,7 +29,6 @@ export class TextRenderer {
 
     ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "yellow";
     ctx.textAlign = "center";
 
     // Dynamically adjust font size to fit snugly
@@ -51,7 +51,7 @@ export class TextRenderer {
     // Redraw text on the resized canvas
     ctx.fillStyle = backgroundColor;
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#FFFF00";
+    ctx.fillStyle = YELLOW_ACCENT;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
