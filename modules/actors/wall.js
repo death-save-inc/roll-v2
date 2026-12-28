@@ -8,9 +8,9 @@ export class Wall {
 
   async init() {
     const [{ model: altar }, { model: ruins }, { model: woodland }] = await Promise.all([
-      this.controller.loadModel("assets/models/moonwell-altar.glb"),
-      this.controller.loadModel("assets/models/moonwell-ruins.glb"),
-      this.controller.loadModel("assets/models/moonwell-woodland.glb"),
+      this.controller.loadModel(new URL("../../assets/models/moonwell-altar.glb", import.meta.url).href),
+      this.controller.loadModel(new URL("../../assets/models/moonwell-ruins.glb", import.meta.url).href),
+      this.controller.loadModel(new URL("../../assets/models/moonwell-woodland.glb", import.meta.url).href),
     ]);
 
     altar.name = "altarPlatform";

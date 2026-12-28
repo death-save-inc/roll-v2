@@ -1,25 +1,6 @@
 import { EventBus } from "../lib/eventbus.js";
 import { RENDERING_RANGES } from "../lib/rendering-preferences.js";
 
-export class SettingsButton {
-    constructor() {
-        this.button = document.createElement("button");
-        this.button.textContent = "Settings";
-        this.button.classList.add("settings-button");
-        this.bindEvents();
-    }
-
-    bindEvents() {
-        this.button.addEventListener("click", () => {
-            EventBus.emit("settings:toggle");
-        });
-    }
-
-    render() {
-        return this.button;
-    }
-}
-
 export class SettingsUI {
     constructor(rendering) {
         this.refreshControls = [];
@@ -70,8 +51,9 @@ export class SettingsUI {
 
     createElement() {
         this.element = document.createElement('div');
-        this.element.className = 'settings-panel modal';
+        this.element.className = 'settings-panel';
         this.element.setAttribute('role', 'dialog');
+        this.element.setAttribute('aria-modal', 'true');
         this.element.setAttribute('aria-labelledby', 'rendering-settings-title');
         this.element.innerHTML = `
             <div class="settings-content">
@@ -163,7 +145,6 @@ export class SettingsUI {
     }
 
     bindEvents() {
-        EventBus.on('hud:openSettings', () => this.show());
         EventBus.on('settings:toggle', () => this.toggle());
 
         this.element.addEventListener('click', (e) => {
@@ -190,6 +171,7 @@ export class SettingsUI {
         if (this.isOpen) return;
         this.previousFocus = document.activeElement;
         this.refresh();
+        document.getElementById('root').inert = true;
         this.element.style.display = 'flex';
         this.isOpen = true;
         this.element.querySelector('.settings-close').focus();
@@ -197,6 +179,7 @@ export class SettingsUI {
 
     hide() {
         this.element.style.display = 'none';
+        document.getElementById('root').inert = false;
         this.isOpen = false;
         this.previousFocus?.focus();
         this.previousFocus = null;

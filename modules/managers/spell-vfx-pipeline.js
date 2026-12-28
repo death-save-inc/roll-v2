@@ -17,7 +17,8 @@ export class SpellVfxPipeline {
   }
 
   async cast() {
-    if (this.rolling || !this.controller.dungeonManager.players.length) return;
+    const dungeon = this.controller.dungeonManager;
+    if (this.rolling || dungeon.syncing || !dungeon.players.length) return;
     this.rolling = true;
     const { cardManager, dieManager } = this.controller;
 

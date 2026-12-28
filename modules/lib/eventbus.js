@@ -13,7 +13,7 @@ export const EventBus = {
         this.events[event] = this.events[event].filter(l => l !== listener);
     },
 
-    emit(event, payload) {
+    emit(event, payload = undefined) {
         if (!this.events[event]) return [];
         const results = this.events[event].map(listener => listener(payload));
         console.log(`Event emitted: ${event}`, payload);

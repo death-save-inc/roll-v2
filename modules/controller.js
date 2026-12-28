@@ -45,7 +45,7 @@ export class Controller {
 
   async loadText(text) {
     return this.textLoader.createText(
-      "./modules/RuneScape_UF_Regular.json",
+      new URL("./RuneScape_UF_Regular.json", import.meta.url).href,
       "0xffffff",
       text
     );
@@ -55,7 +55,7 @@ export class Controller {
     return this.textureLoader.load(text);
   }
 
-  async init() {
+  async init(roster) {
     this.rendering = new SceneRenderer(this.scene);
     this.renderer = this.rendering.renderer;
     this.cameraController = new CameraController(this, this.renderer.domElement);
@@ -74,8 +74,9 @@ export class Controller {
 
     this.registerRenderAction("dice", 4, () => this.dieManager.update());
     this._addEffects();
-    await Promise.all([this._createExampleWorld(), this.dungeonManager.init()]);
+    await Promise.all([this._createExampleWorld(), this.dungeonManager.setRoster(roster)]);
     document.body.appendChild(this.renderer.domElement);
+    return this.dungeonManager;
   }
 
   start() {
@@ -85,7 +86,6 @@ export class Controller {
     this.interval = 1 / 60;
 
     this._renderFrame();
-    this.dungeonManager.rollUI.show();
     this.renderer.setAnimationLoop(this._update.bind(this));
   }
 

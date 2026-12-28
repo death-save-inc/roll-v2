@@ -43,7 +43,7 @@ export class Candle extends Actor {
 
     // 5) Flame sprite
     const loader = new THREE.TextureLoader();
-    const flameTex = loader.load("assets/models/textures/fire.png");
+    const flameTex = loader.load(new URL("../../assets/models/textures/fire.png", import.meta.url).href);
     this.flame = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: flameTex,

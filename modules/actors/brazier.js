@@ -9,7 +9,7 @@ export class Brazier extends Actor {
   }
 
   async init() {
-    const { model } = await this.controller.loadModel("assets/models/moonwell-braziers.glb");
+    const { model } = await this.controller.loadModel(new URL("../../assets/models/moonwell-braziers.glb", import.meta.url).href);
     model.name = "moonwellBraziers";
     model.traverse((object) => {
       if (!object.isMesh) return;

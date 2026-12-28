@@ -1,7 +1,5 @@
 import * as THREE from "three";
 
-const skyboxPath = "assets/models/textures/skybox";
-
 const atmosphere = /* glsl */ `
     uniform sampler2D driftNoise;
     uniform float atmosphereTime;
@@ -124,7 +122,7 @@ export class CourtyardAtmosphere {
                 ...this.uniforms,
                 nightSky: {
                     value: new THREE.CubeTextureLoader().load(
-                        ["px", "nx", "py", "ny", "pz", "nz"].map(face => `${skyboxPath}/bw_${face}.png`)
+                        ["px", "nx", "py", "ny", "pz", "nz"].map(face => new URL(`../../assets/models/textures/skybox/bw_${face}.png`, import.meta.url).href)
                     ),
                 },
             },

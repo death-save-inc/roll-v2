@@ -28,7 +28,7 @@ export class Die {
         new THREE.Vector3(4, 4, 4),
         1024,
         250,
-        "jacquard12"
+        '"Jacquard 12"'
       );
       texture.flipX = true;
       texture.flipY = false; // Flip the texture vertically
@@ -149,7 +149,7 @@ export class Die {
 
   async createDieMesh() {
     const texture = await this.controller.loadTexture(
-      "assets/models/textures/d20-inverted.png"
+      new URL("../../assets/models/textures/d20-inverted.png", import.meta.url).href
     );
     this.dieMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(2.8, 2.8, 2.8),
@@ -169,7 +169,7 @@ export class Die {
       new THREE.Vector3(4, 1, 4),
       1024,
       250,
-      "jacquard12",
+      '"Jacquard 12"',
       "#00000000",
       "#1a1008"
     );

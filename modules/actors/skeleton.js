@@ -11,7 +11,7 @@ export class Skeleton extends Actor {
   }
 
   async _init() {
-    const result = await this.controller.loadModel("assets/models/skeleton.glb");
+    const result = await this.controller.loadModel(new URL("../../assets/models/skeleton.glb", import.meta.url).href);
     const skeletonGlb = result.gltf;
     skeletonGlb.scene.position.fromArray(this.position.toArray());
     skeletonGlb.scene.scale.fromArray(this.scale.toArray());

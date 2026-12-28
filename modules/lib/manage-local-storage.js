@@ -102,10 +102,7 @@ export class LocalStorageManager {
     }
 
     static getInstance(saveSlotName = "default") {
-        if (!LocalStorageManager.instance) {
-            LocalStorageManager.instance = new LocalStorageManager(saveSlotName);
-        }
-        return LocalStorageManager.instance;
+        return LocalStorageManager.instance ?? new LocalStorageManager(saveSlotName);
     }
 
     init() {

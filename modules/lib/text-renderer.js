@@ -13,7 +13,7 @@ export class TextRenderer {
     meshSize,
     scaleFactor = 1024,
     maxFontSize = null,
-    font = "jacquard12",
+    font = '"Jacquard 12"',
     backgroundColor = "#00000000",
     strokeColor = null
   ) {

@@ -19,7 +19,7 @@
 }
 
 .loading-screen__title {
-    font-family: jacquard12, Georgia, serif;
+    font-family: "Jacquard 12", Georgia, serif;
     font-size: clamp(2rem, 6vw, 3rem);
     line-height: 1.1;
 }

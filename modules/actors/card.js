@@ -2,15 +2,15 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Actor } from "./actor.js";
 import { Interaction } from "../lib/interaction.js";
-import { CardUI } from "../UI/card.js";
+import { EventBus } from "../lib/eventbus.js";
 import { ALTAR_SURFACE_Y } from "../lib/altar-surface.js";
 import { YELLOW_ACCENT } from "../lib/rendering-palette.js";
 
 const cardRotation = new THREE.Matrix4();
 const cardFace = "#1c1b19";
 const patternGray = "#82796b";
-const rankFont = "144px jacquard12, sans-serif";
-const patternFont = "240px lithops, sans-serif";
+const rankFont = "144px \"Jacquard 12\", sans-serif";
+const patternFont = "240px Lithops, sans-serif";
 let cardModel;
 let cardFontLoad;
 let stippleTile;
@@ -70,7 +70,7 @@ function drawCardPattern(context, name, width, height) {
 }
 
 async function loadCardModel(controller) {
-  const { model } = await controller.loadModel("assets/models/moonwell-card.glb");
+  const { model } = await controller.loadModel(new URL("../../assets/models/moonwell-card.glb", import.meta.url).href);
   const parts = [];
   model.traverse((object) => {
     if (object.isMesh) parts.push(object);
@@ -114,14 +114,7 @@ export class Card extends Actor {
   }
 
   onClick() {
-    this.showUI();
-  }
-
-  showUI() {
-    if (!this.cardUI) {
-      this.cardUI = new CardUI(this.player, this.controller.dungeonManager);
-    }
-    this.cardUI.show();
+    EventBus.emit("player:editRequested", this.uuid);
   }
 
   onHover() {
@@ -148,7 +141,6 @@ export class Card extends Actor {
   }
 
   delete() {
-    this.cardUI?.hide();
     if (this.interaction) {
       this.controller.interactions = this.controller.interactions.filter(
         (entry) => entry !== this.interaction
@@ -173,7 +165,7 @@ export class Card extends Actor {
   async generateCardTextures(rank) {
     cardFontLoad ??= Promise.all([document.fonts.load(rankFont), document.fonts.load(patternFont)]);
     await cardFontLoad;
-    const defaultImage = "assets/models/textures/dragon.jpg";
+    const defaultImage = new URL("../../assets/models/textures/dragon.jpg", import.meta.url).href;
     const { name, imageSrc } = this.player;
     let portrait;
     try {
@@ -232,7 +224,7 @@ export class Card extends Actor {
       lettering.fillText(order, padding + rankInk.actualBoundingBoxLeft,
         padding + rankInk.actualBoundingBoxAscent, width - padding * 2);
 
-      lettering.font = "86px jacquard12, sans-serif";
+      lettering.font = "86px \"Jacquard 12\", sans-serif";
       lettering.textAlign = "center";
       const nameInk = lettering.measureText(name);
       lettering.fillText(name, width / 2, height - 48 - nameInk.actualBoundingBoxDescent,

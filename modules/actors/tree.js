@@ -13,7 +13,7 @@ export class TreeBillboard extends Actor {
 
   async _init() {
     const textureLoader = new THREE.TextureLoader();
-    const treeTexture = await textureLoader.loadAsync("assets/models/textures/tree.png");
+    const treeTexture = await textureLoader.loadAsync(new URL("../../assets/models/textures/tree.png", import.meta.url).href);
 
     treeTexture.colorSpace = THREE.SRGBColorSpace;
 
@@ -41,7 +41,7 @@ export class TreeBillboard extends Actor {
     if (Math.random() > 0.25) return;
     // add eyes behind the tree sprite, using a second sprite with an eye texture
     const textureLoader = new THREE.TextureLoader();
-    textureLoader.load("assets/models/textures/eyes.png", (eyesTexture) => {
+    textureLoader.load(new URL("../../assets/models/textures/eyes.png", import.meta.url).href, (eyesTexture) => {
       eyesTexture.colorSpace = THREE.SRGBColorSpace;
       const eyesMaterial = new THREE.SpriteMaterial({
         map: eyesTexture,
