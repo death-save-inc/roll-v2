@@ -1,15 +1,13 @@
 import * as THREE from "three";
 import { Die } from "../actors/die.js";
-import { EventBus } from "../lib/eventbus.js";
 import { Line2 } from "three/addons/lines/Line2.js";
 import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { LineGeometry } from "three/addons/lines/LineGeometry.js";
 import { delayAndAWait } from "../utils/utils.js";
 
 export class DieManager {
-  constructor(controller, players = []) {
+  constructor(controller) {
     this.controller = controller;
-    this.players = players;
     this.dice = [];
     this.lines = null;
     this.outlineLine = null;
@@ -23,20 +21,6 @@ export class DieManager {
         this.outlineLine.material.resolution.set(w, h);
     });
 
-    this.init();
-  }
-
-  async init() {
-    EventBus.on("roll:start", async () => {
-      await this.onRoll();
-    });
-  }
-
-  async onRoll() {
-    await this.showDice();
-    const players = await this.roll();
-    EventBus.emit("roll:complete", players);
-    await this.hideDice();
   }
 
   registerDie(die) {
@@ -46,7 +30,7 @@ export class DieManager {
   }
 
   unregisterDie(die) {
-    const index = this.dice.findIndex((d) => d.uuid === die.uuid);
+    const index = this.dice.indexOf(die);
     if (index !== -1) {
       this.dice.splice(index, 1);
       this.setPolygonShape();
@@ -189,11 +173,9 @@ export class DieManager {
     }, 1000);
   }
 
-  async hideDice() {
-    return delayAndAWait(() => {
-      this.dice.forEach((die) => die.hide());
-      this.fadeTarget = 0;
-    }, 1000);
+  hideDice() {
+    this.dice.forEach((die) => die.hide());
+    this.fadeTarget = 0;
   }
 
   update() {
@@ -215,37 +197,39 @@ export class DieManager {
   }
 
   async roll() {
-    this.controller.dungeonManager.resetPlayerRolls();
-    const allPlayers = this.controller.dungeonManager.players;
+    const roster = [...this.controller.dungeonManager.players];
+    const results = roster.map((player) => ({ player, roll: null, reroll: null }));
+    const ordered = await this.rank(results, "roll");
+    for (const { player, roll, reroll } of ordered) {
+      player.roll = roll;
+      player.reroll = reroll;
+    }
+    return ordered.map(({ player }) => player);
+  }
 
-    allPlayers.forEach(async (player) => {
-      if (player) { // Ensure player is not undefined or null
-        player.reroll = null;
-        player.roll = await player.die.roll();
-      } else {
-        console.warn("Encountered undefined or null player in DieManager.roll.");
-      }
-    });
+  async rank(group, score) {
+    // Let every animation settle before a failed round can release the roll lock.
+    const rolls = await Promise.allSettled(group.map(async (result) => {
+      result[score] = await result.player.die.roll();
+    }));
+    const failed = rolls.find((roll) => roll.status === "rejected");
+    if (failed) throw failed.reason;
 
-    allPlayers.sort((a, b) => b.roll - a.roll);
-
-    for (let i = 0; i < allPlayers.length - 1; i++) {
-      const playerA = allPlayers[i];
-      const playerB = allPlayers[i + 1];
-
-      if (playerA.roll === playerB.roll) {
-        while (playerA.reroll === playerB.reroll) {
-          playerA.reroll = await playerA.die.roll();
-          playerB.reroll = await playerB.die.roll();
-        }
-
-        if (playerB.reroll > playerA.reroll) {
-          allPlayers[i] = playerB;
-          allPlayers[i + 1] = playerA;
-        }
-      }
+    const groups = new Map();
+    for (const result of group.sort((a, b) => b[score] - a[score])) {
+      const value = result[score];
+      if (!groups.has(value)) groups.set(value, []);
+      groups.get(value).push(result);
     }
 
-    return allPlayers;
+    const ordered = [];
+    for (const tied of groups.values()) {
+      if (tied.length === 1) {
+        ordered.push(tied[0]);
+      } else {
+        ordered.push(...await this.rank(tied, "reroll"));
+      }
+    }
+    return ordered;
   }
 }

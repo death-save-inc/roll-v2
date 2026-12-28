@@ -73,8 +73,8 @@ export const DitherShader = {
     }
 
 float getScanlineMask(vec2 fragCoord) {
-    // Bigger value = thicker visible CRT bands
-    float lineHeight = 3.0;
+    // The default density (0.01) keeps the original three-pixel bands.
+    float lineHeight = 1.0 + 0.02 / scanlineDensity;
 
     // Quantize rows into larger horizontal bands
     float band = floor(fragCoord.y / lineHeight);

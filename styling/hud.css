@@ -1,5 +1,6 @@
 .hud {
   position: fixed;
+  pointer-events: none;
   inset: 0;
   width: 100vw;
   height: 100vh;
@@ -14,6 +15,8 @@
     ". roll-button .";
   gap: 12px;
 }
+
+.hud button { pointer-events: auto; }
 
 /* Named slots */
 .settings    { grid-area: settings; }

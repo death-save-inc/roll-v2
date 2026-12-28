@@ -2,12 +2,30 @@
   display: flex;
   align-items: center;
   padding: 8px 12px;
-  width: 40%
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  width: 50%;
 }
 
 .player-item__name {
   flex: 1;
   font-size: 32px;
+}
+
+.player-item__name input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.player-item__controls {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+}
+
+.player-item__controls input {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .player-item__image img {

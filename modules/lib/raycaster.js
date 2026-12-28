@@ -53,8 +53,8 @@ export class Raycaster {
         }
     }
 
-    onClick() {
-        if (!this.active) return
+    onClick(event) {
+        if (!this.active || event.target !== this.controller.renderer.domElement || !this.intersects) return
         for (let i = 0; i < this.intersects.length; i++) {
             if (this.intersects[i].object.type === "Mesh"){
                 if (this.intersects[i].object){

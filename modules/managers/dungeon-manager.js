@@ -4,105 +4,97 @@ import { PlayersEditor } from "../UI/players-editor.js";
 import { EventBus } from "../lib/eventbus.js";
 import { LocalStorageManager } from "../lib/manage-local-storage.js";
 import { PlayerEditorHud } from "../UI/players-editor-hud.js";
-import { SaveSlotsUI } from "../UI/save-slots.js";
+
 export class DungeonManager {
   constructor(controller) {
     this.controller = controller;
     this.players = [];
+    this.storage = LocalStorageManager.getInstance();
+    this.slot = this.storage.getCurrentSave();
   }
 
   async init() {
-    this.playersEditor = new PlayersEditor();
-    this.RollUI = new RollUI();
-    this.playerEditorHud = new PlayerEditorHud()
-    this.saveSlotsUI = new SaveSlotsUI()
-
-    const storageManager = LocalStorageManager.getInstance();
-    const saveData = storageManager.getCurrentSave();
-    const players = await saveData.get("players");
-
-    if (players.length > 0) {
-      for (const player of players) {
-        const addedPlayer = this.addPlayer(player);
-      }
-    } else {
-      for (let i = 0; i < 5; i++) {
-        const newPlayer = Player.empty(this.controller);
-        this.players.push(newPlayer);
-      }
-      saveData.set("players", this.players.map((p) => p.toJSON()));
-      storageManager.saveToExistingSlot("players", this.players.map((p) => p.toJSON()));
+    this.playersEditor = new PlayersEditor(this);
+    this.rollUI = new RollUI();
+    const savedPlayers = this.slot.data?.players;
+    const records = Array.isArray(savedPlayers) ? savedPlayers : [];
+    for (const record of records) {
+      // Older records may identify the Dungeon Master by name alone.
+      const type = record.type ?? (record.name === "Dungeon master" ? "dm" : "player");
+      const player = new Player(this.controller, { ...record, type });
+      await player.init();
+      this.players.push(player);
+      player.register();
     }
 
-    EventBus.on("player:add", () => {
-      this.addPlayer(null);
-    });
+    EventBus.on("player:add", () => this.addPlayer());
+    EventBus.on("player:delete", (player) => this.deletePlayer(player));
 
-    EventBus.on("player:delete", (player) => {
-      this.deletePlayer(player);
-    });
+    await Promise.all([this.playersEditor.init(), this.rollUI.init()]);
+    this.rollUI.setAvailable(this.players.length > 0);
+    await new PlayerEditorHud().init();
   }
 
-  resetPlayerRolls() {
-    for (const player of this.players) {
-        if (player) { // Ensure player is not undefined or null
-            player.roll = null;
-        } else {
-            console.warn("Encountered undefined or null player in resetPlayerRolls.");
-        }
+  async addPlayer() {
+    if (this.controller.spellVfxPipeline.rolling) return false;
+
+    const player = new Player(this.controller, {
+      name: "New Player",
+      uuid: `player-${crypto.randomUUID()}`,
+    });
+    try {
+      await player.init();
+    } catch (error) {
+      console.error("Failed to initialize new player", error);
+      return false;
     }
+
+    if (this.controller.spellVfxPipeline.rolling ||
+        !this.savePlayers([...this.players.map((entry) => entry.toJSON()), player.toJSON()])) {
+      player.delete();
+      return false;
+    }
+
+    this.players.push(player);
+    player.register();
+    this.rosterChanged();
+    return true;
   }
 
-  addPlayer(playerData) {
-    if (!playerData || !playerData.name || !playerData.uuid) {
-        console.warn("Invalid player data provided to addPlayer:", playerData);
-        return null;
-    }
+  editPlayer(player, changes) {
+    if (this.controller.spellVfxPipeline.rolling || !this.players.includes(player)) return false;
 
-    if (playerData.name === "Dungeon master") {
-        const dmPlayer = Player.dungeonMaster(this.controller);
-        this.players.push(dmPlayer);
-        return dmPlayer;
-    } else {
-        console.log("Retrieved players from local storage:", LocalStorageManager.getInstance().getDataByKey("players"));
-        const existingPlayer = LocalStorageManager.getInstance().getDataByKey("players")?.find(player => player.uuid === playerData.uuid);
-        if (existingPlayer) {
-            const newPlayer = new Player(
-                this.controller,
-                playerData.name,
-                playerData.uuid,
-                playerData.imageSrc,
-                playerData.type,
-                playerData.modifier,
-                playerData.color
-            );
-            this.players.push(newPlayer);
-            return newPlayer;
-        }
-    }
+    const fields = player.toJSON();
+    if (changes.name !== undefined) fields.name = changes.name.trim() || fields.name;
+    if (changes.imageSrc !== undefined) fields.imageSrc = changes.imageSrc;
+    if (changes.modifier !== undefined) fields.modifier = parseInt(changes.modifier, 10) || 0;
+    if (changes.color !== undefined) fields.color = changes.color;
+    const records = this.players.map((entry) => entry === player ? fields : entry.toJSON());
+    if (!this.savePlayers(records)) return false;
 
-    console.warn("Player data not found in local storage:", playerData);
-    return null;
+    player.apply(fields);
+    return true;
   }
 
   deletePlayer(player) {
-    const index = this.players.findIndex((p) => p.uuid === player.uuid);
-    if (index !== -1) {
-      localStorage.removeItem(player.uuid);
-      this.players[index].delete();
-      this.players.splice(index, 1);
-    }
+    const index = this.players.indexOf(player);
+    if (this.controller.spellVfxPipeline.rolling || index === -1) return false;
+
+    const records = this.players.filter((entry) => entry !== player).map((entry) => entry.toJSON());
+    if (!this.savePlayers(records)) return false;
+
+    this.players.splice(index, 1);
+    player.delete();
+    this.rosterChanged();
+    return true;
   }
 
-  readLocalStorage() {
-    const items = { ...localStorage };
-    const players = [];
+  savePlayers(records) {
+    return this.storage.savePlayers(this.slot, records);
+  }
 
-    for (const [key, value] of Object.entries(items)) {
-      if (key.startsWith("player")) {
-        players.push({ ...JSON.parse(value) });
-      }
-    }
-    return players;
+  rosterChanged() {
+    this.rollUI.setAvailable(this.players.length > 0);
+    EventBus.emit("playersEditor:rosterChanged");
   }
 }

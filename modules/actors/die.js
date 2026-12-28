@@ -11,7 +11,6 @@ export class Die {
     this.number = 0;
     this.targetOpacity = 0; //0
     this.markForDeletion = false;
-    this._init();
   }
 
   show() {
@@ -42,9 +41,17 @@ export class Die {
     }
   }
 
-  async _init() {
+  async init() {
     this.generateNumberTextures();
-    this.dieMesh = await this.createCompleteDie();
+    await this.createCompleteDie();
+    this.updateColor();
+    this.dieParent.traverse((child) => {
+      if (child.material) child.material.opacity = 0;
+    });
+  }
+
+  register() {
+    this.controller.scene.add(this.dieParent);
     this.controller.dieManager.registerDie(this);
   }
 
@@ -78,30 +85,23 @@ export class Die {
       }, 50);
     }
     this.number = this.generateNumber();
-    this.updateNumbertextWithModifier(this.number);
-    return this.number + parseInt(this.player.modifier);
+    this.highlightResult(this.number);
+    return this.number + (parseInt(this.player.modifier, 10) || 0);
   }
 
   delete() {
-    this.markForDeletion = true
+    this.markForDeletion = true;
+    this.controller.dieManager.unregisterDie(this);
 
-    this.controller.dieManager.unregisterDie(this)
-
-    if (this.dieParent) {
-      this.controller.scene.remove(this.dieParent);
-      // traverse children to dispose of materials and geometries
-      this.dieParent.traverse((child) => {
-        if (child.geometry) {
-          child.geometry.dispose();
-        }
-        if (child.material) {
-          if (Array.isArray(child.material)) {
-            child.material.forEach((mat) => mat.dispose());
-          }
-        }
-      });
-      this.dieParent = null;
+    if (this.dieParent) this.controller.scene.remove(this.dieParent);
+    for (const mesh of [this.dieMesh, this.nameMesh, this.numberMesh]) {
+      if (!mesh) continue;
+      mesh.geometry.dispose();
+      if (mesh !== this.numberMesh) mesh.material.map.dispose();
+      mesh.material.dispose();
     }
+    this.textures.forEach((texture) => texture.dispose());
+    this.dieParent = null;
   }
 
   generateNumber() {
@@ -126,7 +126,6 @@ export class Die {
     this.numberMesh.position.set(0, 0, -0.1);
 
     this.dieParent.name = "die-parent";
-    this.controller.scene.add(this.dieParent);
   }
 
   async createNumberMesh(number) {
@@ -162,7 +161,7 @@ export class Die {
     this.dieMesh.rotation.x = -Math.PI;
   }
 
-  async createNameMesh() {
+  createNameTexture() {
     const texture = this.textRenderer.createTextTexture(
       this.player.name,
       new THREE.Vector3(4, 1, 4),
@@ -180,10 +179,25 @@ export class Die {
     texture.rotation = Math.PI; // Rotate the texture by 180 degrees
     texture.colorSpace = THREE.SRGBColorSpace; // Ensure the texture uses sRGB color space
 
+    return texture;
+  }
+
+  updateName() {
+    this.nameMesh.material.map.dispose();
+    this.nameMesh.material.map = this.createNameTexture();
+  }
+
+  updateColor() {
+    const { color } = this.player;
+    // The legacy numeric default uses the original, untinted die texture.
+    this.dieMesh.material.color.set(color === 0xff00ff ? 0xffffff : color);
+  }
+
+  createNameMesh() {
     this.nameMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(4, 1, 4),
       new THREE.MeshStandardMaterial({
-        map: texture,
+        map: this.createNameTexture(),
         transparent: true,
         side: THREE.DoubleSide,
       })
@@ -208,25 +222,7 @@ export class Die {
     this.numberMesh.material.map = this.textures[number - 1];
   }
 
-  updateNumbertextWithModifier(number) {
-    const texture = this.textRenderer.createTextTexture(
-      `${number}`,
-      new THREE.Vector3(4, 4, 4),
-      1024,
-      250,
-      "jacquard12"
-    );
-
-    texture.flipX = true;
-    texture.flipY = false; // Flip the texture vertically
-    texture.needsUpdate = true; // Ensure the texture is updated
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(-1, -1); // Adjust the repeat if necessary
-    texture.rotation = Math.PI; // Rotate the texture by 180 degrees
-    texture.colorSpace = THREE.SRGBColorSpace;
-    this.numberMesh.material.map = texture;
-
+  highlightResult(number) {
     if (number === 20) {
       this.numberMesh.material.emissive = new THREE.Color(0x00ff00);
     } else if (number === 1) {

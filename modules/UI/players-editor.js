@@ -1,108 +1,105 @@
-import {LoadTemplate} from "../lib/template.js";
-import {EventBus} from "../lib/eventbus.js";
-import {LocalStorageManager} from "../lib/manage-local-storage.js";
-import {compress} from "../lib/compress.js";
+import { LoadTemplate } from "../lib/template.js";
+import { EventBus } from "../lib/eventbus.js";
+import { compress } from "../lib/compress.js";
 
 export class PlayersEditor {
-    constructor() {
-        this.template = null;
-        this.element = null;
-        this.playersListEl = null;
-        this.addButtonEl = null;
-        this.init();
+    constructor(roster) {
+        this.roster = roster;
     }
 
     async init() {
-        this.template = await LoadTemplate("players-editor.html");
-        this.playerItem = await LoadTemplate("player-item.html");
-        this.playerEditor = await LoadTemplate("player-editor-item.html");
-        this.createElement();
-        this.findElements();
-        this.bindEvents();
+        const [template, playerItem] = await Promise.all([
+            LoadTemplate("players-editor.html"),
+            LoadTemplate("player-item.html"),
+        ]);
+        this.playerItem = playerItem;
+        this.element = document.createElement("div");
+        this.element.innerHTML = template;
+        this.element.className = "players-editor";
+        document.body.appendChild(this.element);
+
+        this.playersListEl = this.element.querySelector(".players-editor__list");
+        this.addButtonEl = this.element.querySelector(".players-editor__add");
+        this.addButtonEl.addEventListener("click", async () => {
+            this.addButtonEl.disabled = true;
+            try {
+                await Promise.all(EventBus.emit("player:add", {}));
+            } finally {
+                this.addButtonEl.disabled = false;
+            }
+        });
+        this.element.addEventListener("click", (event) => {
+            if (event.target === this.element) this.hide();
+        });
+        EventBus.on("playersEditor:show", () => this.show());
+        EventBus.on("playersEditor:rosterChanged", () => this.render());
     }
 
-    show(){
+    show() {
+        this.render();
         this.element.classList.add("players-editor__active");
-        this.renderPlayersFromLocalStorage();
-    } 
-    hide(){
+    }
+
+    hide() {
         this.element.classList.remove("players-editor__active");
     }
 
-    createElement() {
-        this.element = document.createElement("div");
-        this.element.innerHTML = this.template;
-        this.element.classList.add("players-editor");
-        document.body.appendChild(this.element);
-    }
-
-    findElements() {
-        this.playersListEl = this.element.querySelector(".players-editor__list");
-        this.addButtonEl = this.element.querySelector(".players-editor__add");
-    }
-
-    bindEvents() {
-        EventBus.on("playersEditor:show", () => {
-            this.show();
-        })
-        this.addButtonEl.addEventListener("click", () => {
-            EventBus.emit('player:add', {});
-        });
-    }
-
     renderPlayerItem(player) {
-        const playerEl = document.createElement("div");
-        playerEl.classList.add("player-item");
-        playerEl.innerHTML = this.playerItem;
-        // Here you can set player data to the playerEl if needed
-        // playerEl.querySelector(".player-item__name").innerHTML/ = player.name || "New Player";
-        // playerEl.querySelector(".player-item__image").innerHTML = `<img src="${player.imageSrc || 'default-image.png'}" alt="${player.name}">`;
+        const template = document.createElement("template");
+        template.innerHTML = this.playerItem;
+        const item = template.content.firstElementChild;
+        const name = document.createElement("input");
+        name.type = "text";
+        name.className = "player-name";
+        name.setAttribute("aria-label", "Player name");
+        name.value = player.name;
+        name.addEventListener("change", () => {
+            this.roster.editPlayer(player, { name: name.value });
+            name.value = player.name;
+        });
+        item.querySelector(".player-item__name").appendChild(name);
 
-        const nameInput = document.createElement("input");
-        nameInput.type = "text";
-        nameInput.classList.add("player-name");
-        nameInput.placeholder = "Enter player name";
-        playerEl.appendChild(nameInput);    
-        nameInput.value = player.name || "";
+        const portrait = document.createElement("img");
+        portrait.alt = "";
+        portrait.src = player.imageSrc || "assets/models/textures/dragon.jpg";
+        item.querySelector(".player-item__image").appendChild(portrait);
 
-        const imageFileInput = document.createElement("input");
-        imageFileInput.type = "file";
-        imageFileInput.accept = "image/*";
-        imageFileInput.classList.add("player-image");
-        playerEl.appendChild(imageFileInput);
-        imageFileInput.addEventListener("change", async (e) => {
-            const file = e.target.files[0];
-            if (file) {
-                const url = await compress(e.target.files[0], 140);
+        const imageInput = document.createElement("input");
+        imageInput.type = "file";
+        imageInput.accept = "image/*";
+        imageInput.className = "player-image";
+        imageInput.setAttribute("aria-label", "Player portrait");
+        imageInput.addEventListener("change", async () => {
+            imageInput.disabled = true;
+            try {
+                const imageSrc = await compress(imageInput.files[0], 140);
+                if (imageSrc && this.roster.editPlayer(player, { imageSrc })) {
+                    portrait.src = player.imageSrc;
+                }
+            } catch (error) {
+                console.error("Failed to load player image", error);
+            } finally {
+                imageInput.value = "";
+                imageInput.disabled = false;
             }
         });
 
-
-
-        // const imageInput = playerEl.querySelector(".player-image");
-        // imageInput.value = player.imageSrc || "";
-
-
-        return playerEl;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "player-controls__delete";
+        remove.textContent = "Delete";
+        remove.addEventListener("click", () => EventBus.emit("player:delete", player));
+        item.querySelector(".player-item__controls").append(imageInput, remove);
+        return item;
     }
 
-    async renderPlayersFromLocalStorage() {
-        const storageManager = LocalStorageManager.getInstance();
-        const saveData = storageManager.getCurrentSave();
-        const players = await saveData.get("players");    
-
-        this.playersListEl.innerHTML = ""; // Clear existing players
-        if (players.length > 0) {
-            for (const player of players) {
-                const playerEl = this.renderPlayerItem(player);
-                this.playersListEl.appendChild(playerEl);
-            }
-        }   
-        else {
-            const noPlayersEl = document.createElement("div");
-            noPlayersEl.classList.add("no-players");
-            noPlayersEl.textContent = "No players found. Click 'Add Player' to create one.";
-            this.playersListEl.appendChild(noPlayersEl);
+    render() {
+        if (this.roster.players.length) {
+            this.playersListEl.replaceChildren(
+                ...this.roster.players.map((player) => this.renderPlayerItem(player))
+            );
+        } else {
+            this.playersListEl.textContent = "No players found. Click 'Add Player' to create one.";
         }
     }
 }

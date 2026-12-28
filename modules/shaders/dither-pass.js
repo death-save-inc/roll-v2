@@ -48,10 +48,24 @@ export function DitherPassGen({ THREE, Pass, FullScreenQuad }) {
       this._fsQuad.render(renderer);
     }
 
-    get distortion() { return this._uniforms.resolution.value; }
-    set distortion(value) { this._uniforms.resolution.value = value; }
+    setSize(width, height) {
+      this._uniforms.resolution.value.set(width, height);
+    }
 
-    get principalPoint() { return this._uniforms.bias.value; }
-    set principalPoint(value) { this._uniforms.bias.value = value; }
+    get bias() { return this._uniforms.bias.value; }
+    set bias(value) { this._uniforms.bias.value = value; }
+
+    get tolerance() { return this._uniforms.tolerance.value; }
+    set tolerance(value) { this._uniforms.tolerance.value = value; }
+
+    get pixelSize() { return this._uniforms.pixelSize.value; }
+    set pixelSize(value) { this._uniforms.pixelSize.value = value; }
+
+    get scanlineStrength() { return this._uniforms.scanlineStrength.value; }
+    set scanlineStrength(value) { this._uniforms.scanlineStrength.value = value; }
+
+    get scanlineDensity() { return this._uniforms.scanlineDensity.value; }
+    set scanlineDensity(value) { this._uniforms.scanlineDensity.value = value; }
+
   };
 }

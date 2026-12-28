@@ -24,37 +24,15 @@ export class SaveSlot {
     }
 
     async save(data) {
-        // Create a JSON-only clone to ensure we persist plain data (strip methods, class instances)
-        const key = this.storageKey || this.slotName;
+        return this.write(data);
+    }
+
+    write(data) {
         try {
-            let serialized;
-            try {
-                serialized = JSON.stringify(data);
-            } catch (err) {
-                // possible circular reference or unserializable content; attempt a safe clone that strips functions
-                try {
-                    const replacer = (k, v) => (typeof v === 'function' ? undefined : v);
-                    serialized = JSON.stringify(data, replacer);
-                } catch (err2) {
-                    console.error(`SaveSlot.save: failed to serialize data for slot ${this.slotName}`, err2);
-                    return false;
-                }
-            }
-
-            // log what's being written
-            console.debug(`SaveSlot.save -> key: ${key}, payload length: ${serialized.length}`);
-
-            // persist the serialized payload
-            localStorage.setItem(key, serialized);
-
-            // store a clean parsed copy in memory so subsequent mutations don't include class instances
-            try {
-                this.data = JSON.parse(serialized);
-            } catch (err) {
-                // fallback: keep original data if parse fails
-                this.data = data;
-            }
-
+            const serialized = JSON.stringify(data);
+            const savedData = JSON.parse(serialized);
+            localStorage.setItem(this.storageKey, serialized);
+            this.data = savedData;
             return true;
         } catch (error) {
             console.error(`Failed to save data to slot ${this.slotName}:`, error);
@@ -329,19 +307,9 @@ export class LocalStorageManager {
         return null;
     }
 
-    saveToExistingSlot(path, value) {
-        const slot = this.getSlot(this.saveSlotName);
-        if (!slot) {
-            return Promise.reject(`Slot ${this.saveSlotName} does not exist.`);
-        }
-        console.debug(`saveToExistingSlot: path='${path}' value=`, value, `on slot='${this.saveSlotName}' (storageKey='${slot.storageKey}')`);
-        slot.set(path, value);
-        try {
-            console.debug('saveToExistingSlot: slot data after set:', JSON.stringify(slot.data));
-        } catch (e) {
-            console.debug('saveToExistingSlot: slot data after set: <unserializable>');
-        }
-        return slot.save(slot.data);
+    savePlayers(slot, players) {
+        if (this.getSlot(slot.slotName) !== slot) return false;
+        return slot.write({ ...slot.data, players });
     }
 
     getAllSlotsFromStorage() {

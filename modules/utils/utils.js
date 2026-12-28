@@ -2,12 +2,9 @@ export const randomRange = (min, max) => {
   return Math.random() * (max - min) + min;
 };
 
-export const delayAndAWait = (callback, time) => {
-  return new Promise((resolve, _) => {
-    setTimeout(() => {
-      resolve(callback());
-    }, time);
-  });
+export const delayAndAWait = async (callback, time) => {
+  await new Promise((resolve) => setTimeout(resolve, time));
+  return callback();
 };
 
 export const waitForActionToFinish =(action)=>{

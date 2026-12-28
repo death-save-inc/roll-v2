@@ -14,8 +14,9 @@ export const EventBus = {
     },
 
     emit(event, payload) {
-        if (!this.events[event]) return;
-        this.events[event].forEach(listener => listener(payload));
+        if (!this.events[event]) return [];
+        const results = this.events[event].map(listener => listener(payload));
         console.log(`Event emitted: ${event}`, payload);
+        return results;
     }
 };

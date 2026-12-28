@@ -2,11 +2,6 @@ import { EventBus } from "../lib/eventbus.js";
 import { LoadTemplate } from "../lib/template.js";
 
 export class PlayerEditorHud {
-    constructor() {
-        this.template = null;
-        this.init();
-    }
-
     async init() {
         this.template = await LoadTemplate("players-editor-hud.html");
         this.createElement();
@@ -50,7 +45,7 @@ export class PlayerEditorHud {
         });
 
         this.settingsButtonEl.addEventListener("click", () => {
-            EventBus.emit('saveSlots:show', {});
+            EventBus.emit('hud:openSettings', {});
         });
     }
 }

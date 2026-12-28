@@ -7,30 +7,50 @@ import { EventBus } from "../lib/eventbus.js";
 export class SpellVfxPipeline {
   constructor(controller) {
     this.controller = controller;
+    this.rolling = false;
+    this.baseCircle = new MagicCircleBase(controller);
+    this.runes = new FlyingRunes(controller);
+    this.swirles = new MagicSwirles(controller);
 
-    this.init();
+    EventBus.on("spell:cast", () => this.cast());
+    EventBus.on("roll:complete", () => this.hideEffects());
   }
 
-  init() {
-    this.CreateVfxComponents();
+  async cast() {
+    if (this.rolling || !this.controller.dungeonManager.players.length) return;
+    this.rolling = true;
+    const { cardManager, dieManager } = this.controller;
 
-    EventBus.on("spell:cast",async () => {
-      this.swirles.show()
-      await delayAndAWait(()=>this.baseCircle.show(), 100)
-      await delayAndAWait(()=>this.runes.show(), 1000)
+    try {
+      EventBus.emit("roll:busy");
+      cardManager.setStackShape();
+      this.swirles.show();
+      await delayAndAWait(() => this.baseCircle.show(), 100);
+      await delayAndAWait(() => this.runes.show(), 1000);
       EventBus.emit("roll:start", {});
-    });
+      await dieManager.showDice();
 
-    EventBus.on("roll:complete", async () => {
-      this.baseCircle.hide()
-      this.runes.hide();
-      this.swirles.hide();
-    });
+      const players = await dieManager.roll();
+      const completion = EventBus.emit("roll:complete", players);
+      await Promise.all([
+        ...completion,
+        delayAndAWait(() => dieManager.hideDice(), 1000),
+      ]);
+    } catch (error) {
+      console.error("Failed to roll initiative", error);
+      cardManager.restoreLayout();
+    } finally {
+      this.hideEffects();
+      dieManager.hideDice();
+      this.rolling = false;
+      document.dispatchEvent(new CustomEvent("raycaster:active", { bubbles: true }));
+      EventBus.emit("roll:finished");
+    }
   }
 
-  CreateVfxComponents() {
-    this.baseCircle = new MagicCircleBase(this.controller);
-    this.runes = new FlyingRunes(this.controller);
-    this.swirles = new MagicSwirles(this.controller);
+  hideEffects() {
+    this.baseCircle.hide();
+    this.runes.hide();
+    this.swirles.hide();
   }
 }

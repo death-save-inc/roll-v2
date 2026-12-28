@@ -1,66 +1,32 @@
 import { EventBus } from "../lib/eventbus.js";
 import { LoadTemplate } from "../lib/template.js";
-import { Config } from "../lib/config.js";
 
 export class RollUI {
-  constructor() {
-    this.template = null;
-    this.develop = Config.instance.get("develop");
-    this.init();
-  }
-
   async init() {
-    this.template = await LoadTemplate("roll-button.html");
-    this.createElement();
-    this.findElements();
-    this.bindEvents();
-  }
-
-  async show() {
-    await this.init();
-  }
-
-  createElement() {
+    const template = await LoadTemplate("roll-button.html");
     this.element = document.createElement("div");
-    this.element.innerHTML = this.template;
-    this.element.classList.add("roll-actions")
-    const parent = document.querySelector(".hud");
-    if (!parent) {
-      console.error("No parent element found for RollUI");
-      return;
-    }
-    parent.appendChild(this.element);
+    this.element.className = "roll-actions";
+    this.element.innerHTML = template;
+    this.rollBtn = this.element.querySelector(".roll-actions__button-main");
+    this.hide();
+    this.rollBtn.addEventListener("click", () => EventBus.emit("spell:cast", {}));
+    EventBus.on("roll:finished", () => this.show());
+    EventBus.on("roll:busy", () => this.hide());
+    document.querySelector(".hud").appendChild(this.element);
   }
 
-  hide(e) {
+  setAvailable(available) {
+    this.available = available;
+    if (this.element.style.display !== "none") this.rollBtn.disabled = !available;
+  }
+
+  hide() {
+    this.rollBtn.disabled = true;
     this.element.style.display = "none";
-    setTimeout(() => {
-      const event = new CustomEvent("raycaster:active", {
-        bubbles: true,
-      });
-      document.dispatchEvent(event);
-    }, 500);
   }
 
-  show(e) {
+  show() {
+    this.rollBtn.disabled = !this.available;
     this.element.style.display = "";
   }
-
-  click() {
-    EventBus.emit('spell:cast',{});
-    this.hide()
-  }
-  
-  findElements() {
-    this.rollBtn = this.element.querySelector(".roll-actions__button-main");
-  }
-
-  bindEvents() {
-    EventBus.on("roll:complete", () => {
-      this.show();
-    })
-    this.rollBtn.addEventListener("click", this.click.bind(this));
-  }
-
-  async render() {}
 }

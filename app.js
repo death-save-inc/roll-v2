@@ -1,12 +1,12 @@
-import {Controller} from "./modules/controller.js"
-import {Config} from "./modules/lib/config.js";
-import { LocalStorageManager } from "./modules/lib/manage-local-storage.js";
+import { Controller } from "./modules/controller.js";
+import { Config } from "./modules/lib/config.js";
 
 export const app = async () => {
-    const config = await Config.load();
-    const localStorageManager = LocalStorageManager.getInstance()
-    const scene = new Controller()
-}
+    await Config.load();
+    const controller = new Controller();
+    await controller.init();
+    controller.start();
+    return controller;
+};
 
-await app()
-
+await app();
